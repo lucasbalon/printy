@@ -40,8 +40,8 @@ def move(
     if item is None:
         item = StockItem(model_id=model_id, variant=variant, color=color, quantity=0)
         s.add(item)
-    elif color and not item.color:
-        item.color = color
+    elif color:
+        item.color = color  # the latest colour chosen for this name wins
     item.quantity = max(0, item.quantity + delta)
     s.add(StockMove(model_id=model_id, variant=variant, delta=delta, reason=reason, job_id=job_id, note=note))
     return item

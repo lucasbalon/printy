@@ -42,7 +42,7 @@ def list_stock(s: DB):
 class MoveIn(BaseModel):
     model_id: int
     variant: str = Field(min_length=1, max_length=120)
-    color: str | None = None
+    color: str | None = Field(default=None, max_length=9)
     delta: int = Field(ge=-1000, le=1000)
     reason: Literal["sale", "adjust", "defect", "print"] = "adjust"
     note: str = ""
@@ -56,6 +56,29 @@ def stock_move(body: MoveIn, s: DB):
     if body.delta == 0:
         raise HTTPException(422, "Quantité nulle.")
     production.move(s, m.id, body.variant.strip(), body.delta, body.reason, color=body.color, note=body.note)
+    s.commit()
+    return product(s, m)
+
+
+class ItemRef(BaseModel):
+    model_id: int
+    variant: str = Field(min_length=1, max_length=120)
+
+
+@router.post("/stock/remove-variant")
+def remove_variant(body: ItemRef, s: DB):
+    """Drop an empty colour line from a product; its moves stay in the history."""
+    m = s.get(Model, body.model_id)
+    if m is None:
+        raise HTTPException(404, "Produit introuvable.")
+    item = s.scalar(
+        select(StockItem).where(StockItem.model_id == m.id, StockItem.variant == body.variant)
+    )
+    if item is None:
+        raise HTTPException(404, "Couleur introuvable.")
+    if item.quantity > 0:
+        raise HTTPException(409, "Il reste des pièces de cette couleur : retire-les d’abord.")
+    s.delete(item)
     s.commit()
     return product(s, m)
 

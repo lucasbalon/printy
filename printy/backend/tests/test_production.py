@@ -95,6 +95,14 @@ def test_print_feeds_stock_and_energy(monkeypatch):
     moves = client.get(f"/api/v1/stock/moves?model_id={model_id}").json()
     assert [m["reason"] for m in moves] == ["defect", "sale", "print"]
 
+    # a colour added by hand keeps the chosen colour; an emptied colour can leave the list
+    p = client.post("/api/v1/stock/move", json={"model_id": model_id, "variant": "Rouge", "color": "#C0392B", "delta": 1}).json()
+    assert {"variant": "Rouge", "color": "#C0392B", "quantity": 1} in p["stock"]
+    assert client.post("/api/v1/stock/remove-variant", json={"model_id": model_id, "variant": "Rouge"}).status_code == 409
+    client.post("/api/v1/stock/move", json={"model_id": model_id, "variant": "Rouge", "delta": -1})
+    p = client.post("/api/v1/stock/remove-variant", json={"model_id": model_id, "variant": "Rouge"}).json()
+    assert [v["variant"] for v in p["stock"]] == ["Blanc mat"]
+
     # Home Assistant entities
     with SessionLocal() as s:
         entities = {e.object_id: e for e in publisher.collect(s)}
