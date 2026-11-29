@@ -5,7 +5,8 @@ import { grams } from "../format";
 import { attempt, state } from "../store";
 import type { PlanOptions } from "../types";
 
-// What a spool is meant for: a tag, then the model (version) it will print.
+// What a spool is meant for: a tag, counted at the average piece of its models
+// (rounded down), or more precisely one model version.
 // The pieces it gives feed the theoretical stock.
 const props = defineProps<{
   material: string | null;
@@ -55,6 +56,21 @@ function pickVersion(id: number | null) {
   model.value = { ...model.value, sliced_id: id };
 }
 
+// average grams per piece among the tag's models (each by its lightest version per piece)
+const tagPieceG = computed(() => {
+  if (!model.value.tag) return null;
+  const per = models.value.map((m) => Math.min(...m.versions.map((v) => v.filament_g / v.pieces)));
+  return per.length ? per.reduce((a, b) => a + b, 0) / per.length : null;
+});
+const showModels = ref(false);
+watch(
+  () => model.value.sliced_id,
+  (id) => {
+    if (id) showModels.value = true;
+  },
+  { immediate: true },
+);
+
 // pieces a whole spool (or what is left) gives with this version
 function estimate(filamentG: number, pieces: number): number | null {
   const left = props.remainingG ?? props.initialG ?? 1000;
@@ -80,13 +96,30 @@ function estimate(filamentG: number, pieces: number): number | null {
       <span v-if="options && !options.tags.length" class="field__help">
         Ajoute des étiquettes à tes modèles (par exemple « abat-jour ») depuis leur fiche.
       </span>
+      <span v-else-if="model.tag && !model.sliced_id && tagPieceG" class="field__help">
+        ≈ <strong class="mono">{{ estimate(tagPieceG, 1) }}</strong> pièces de « {{ model.tag }} », à
+        <span class="mono">{{ grams(tagPieceG) }}</span> la pièce en moyenne sur {{ models.length }} modèle{{ models.length > 1 ? "s" : "" }},
+        arrondi vers le bas.
+      </span>
+      <span v-else-if="model.tag && !models.length" class="field__help">
+        Aucun modèle de « {{ model.tag }} » n’a de fichier tranché{{ material ? ` en ${material}` : "" }} : la bobine ne
+        comptera pas dans le stock théorique.
+      </span>
     </div>
 
-    <div v-if="options" class="field">
-      <span class="field__label">Modèle à imprimer avec</span>
+    <button
+      v-if="options && models.length && !showModels"
+      type="button"
+      class="btn btn--ghost btn--sm more"
+      @click="showModels = true"
+    >
+      Préciser le modèle
+    </button>
+    <div v-if="options && showModels" class="field">
+      <span class="field__label">Modèle précis <span class="muted">(facultatif)</span></span>
       <div class="versions" role="listbox" aria-label="Modèle à imprimer">
         <button type="button" role="option" class="version version--none" :aria-selected="model.sliced_id === null" @click="pickVersion(null)">
-          Pas encore choisi
+          {{ model.tag ? `Moyenne de « ${model.tag} »` : "Aucun" }}
         </button>
         <template v-for="m in models" :key="m.model_id">
           <button
@@ -107,13 +140,14 @@ function estimate(filamentG: number, pieces: number): number | null {
       <span v-if="!models.length" class="field__help">
         Aucun modèle {{ model.tag ? `de « ${model.tag} » ` : "" }}n’a de fichier tranché{{ material ? ` en ${material}` : "" }}.
       </span>
-      <span v-else class="field__help">Les pièces que la bobine donnera comptent dans le stock théorique.</span>
+      <span v-else class="field__help">Avec un modèle précis, les pièces à venir apparaissent aussi sur ce produit.</span>
     </div>
   </div>
 </template>
 
 <style scoped>
 .plan { display: grid; gap: var(--space-md); }
+.more { justify-self: start; }
 .tagpick { display: flex; flex-wrap: wrap; gap: var(--space-2xs); }
 .versions { display: grid; border-top: var(--rule-hair) solid var(--color-rule); max-height: 260px; overflow-y: auto; }
 .version {

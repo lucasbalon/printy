@@ -65,6 +65,14 @@ def test_spool_plan_feeds_the_forecast(monkeypatch):
         assert g["planned_pieces"] == 2 and g["prints"] == 3
         assert fc["by_model"][str(model_id)][0]["coming"] == 8
 
+        # only the tag: the average piece of the tag's models (50 g here), rounded down
+        client.put("/api/v1/spools/92/plan", json={"tag": "noel-test", "sliced_id": None})
+        fc = client.get("/api/v1/stock/forecast").json()
+        black = next(x for x in fc["spools"] if x["spool_id"] == 92)
+        assert black["piece_g"] == 50.0 and black["pieces"] == 19  # 1000 g / 52.5 g
+        assert fc["by_tag"]["noel-test"] == [{"variant": "Noir", "color": "#000000", "coming": 19}]
+        assert all(r["variant"] != "Noir" for r in fc["by_model"][str(model_id)])
+
         spools = client.get("/api/v1/spools").json()["spools"]
         assert next(x for x in spools if x["id"] == 91)["plan"]["tag"] == "noel-test"
 

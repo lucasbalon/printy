@@ -95,11 +95,11 @@ async def stock_forecast(s: DB):
     """What the spools will still print, per spool and per product and colour."""
     settings_store.get_all(s)  # applies the configured URL
     if not spoolman.enabled:
-        return {"enabled": False, "error": None, "spools": [], "by_model": {}}
+        return {"enabled": False, "error": None, "spools": [], "by_model": {}, "by_tag": {}}
     try:
         spools = await spoolman.spools()
     except SpoolmanError as exc:
-        return {"enabled": True, "error": str(exc), "spools": [], "by_model": {}}
+        return {"enabled": True, "error": str(exc), "spools": [], "by_model": {}, "by_tag": {}}
     data = forecast.compute(s, spools)
     info = {sp.id: sp.to_dict() for sp in spools}
     data["spools"] = [{**info[f["spool_id"]], **f} for f in data["spools"]]

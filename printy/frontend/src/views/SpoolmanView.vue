@@ -93,8 +93,8 @@ function openPlan(sp: Spool) {
 function planText(sp: Spool): string {
   const p = sp.plan;
   if (!p) return "";
-  if (p.model_name) return `${p.model_name}, ≈ ${sp.plan_pieces ?? 0} pièce${(sp.plan_pieces ?? 0) > 1 ? "s" : ""}`;
-  return `${p.tag}, modèle à choisir`;
+  const n = sp.plan_pieces ?? 0;
+  return `${p.model_name ?? p.tag}, ≈ ${n} pièce${n > 1 ? "s" : ""}`;
 }
 
 async function archive(sp: Spool) {

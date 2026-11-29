@@ -61,18 +61,22 @@ const shown = computed(() =>
           : true,
   ),
 );
+// pieces of spools meant for a tag without a model: no product yet
+const tagOnly = computed(() =>
+  Object.entries(forecast.value?.by_tag ?? {}).flatMap(([tag, list]) => list.map((r) => ({ tag, ...r }))),
+);
 const totals = computed(() => {
   const list = products.value ?? [];
   const pieces = list.reduce((n, p) => n + p.stock_total, 0);
   return {
     pieces,
-    theory: pieces + list.reduce((n, p) => n + comingOf(p), 0),
+    theory: pieces + list.reduce((n, p) => n + comingOf(p), 0) + tagOnly.value.reduce((n, r) => n + r.coming, 0),
     low: list.filter((p) => p.stock_low).length,
   };
 });
 
-// spools without a model: they do not count in the theoretical stock yet
-const unplanned = computed(() => (forecast.value?.spools ?? []).filter((s) => !s.plan?.sliced_id).length);
+// spools without a tag nor a model: they do not count in the theoretical stock
+const unplanned = computed(() => (forecast.value?.spools ?? []).filter((s) => !s.plan?.sliced_id && !s.piece_g).length);
 
 interface Sum {
   key: string;
@@ -110,6 +114,9 @@ const byColor = computed(() => {
       part(add(map, r.variant, r.color, r.quantity, r.coming), `p${p.id}`, p.name, null, r.quantity, r.coming);
     }
   }
+  for (const r of tagOnly.value) {
+    part(add(map, r.variant, r.color, 0, r.coming), `t${r.tag}`, `« ${r.tag} »`, null, 0, r.coming);
+  }
   return sorted(map);
 });
 
@@ -123,6 +130,9 @@ const byTag = computed(() => {
         part(add(map, tag, null, r.quantity, r.coming), r.variant, r.variant, r.color, r.quantity, r.coming);
       }
     }
+  }
+  for (const r of tagOnly.value) {
+    part(add(map, r.tag, null, 0, r.coming), r.variant, r.variant, r.color, 0, r.coming);
   }
   return sorted(map);
 });
@@ -228,7 +238,7 @@ const reasonLabel: Record<StockMove["reason"], string> = {
     </header>
 
     <p v-if="forecast?.enabled && unplanned" class="hint small muted">
-      {{ unplanned }} bobine{{ unplanned > 1 ? "s" : "" }} sans modèle associé ne compte{{ unplanned > 1 ? "nt" : "" }} pas
+      {{ unplanned }} bobine{{ unplanned > 1 ? "s" : "" }} sans étiquette ne compte{{ unplanned > 1 ? "nt" : "" }} pas
       dans le stock théorique.
       <RouterLink to="/bobines">Les associer</RouterLink>
     </p>

@@ -262,6 +262,7 @@ export interface ForecastSpool extends Spool {
   plan: SpoolPlan | null;
   prints: number;
   pieces: number;
+  piece_g: number | null; // the tag's average piece, when no model is chosen
   planned_pieces: number;
 }
 
@@ -270,6 +271,7 @@ export interface Forecast {
   error: string | null;
   spools: ForecastSpool[];
   by_model: Record<string, { variant: string; color: string | null; coming: number }[]>;
+  by_tag: Record<string, { variant: string; color: string | null; coming: number }[]>; // tag only, no model
 }
 
 export interface TagRule {
