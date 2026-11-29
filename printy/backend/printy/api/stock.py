@@ -7,9 +7,12 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from .. import production
+from .. import forecast, production
+from .. import settings as settings_store
 from ..db import get_session
 from ..models import Job, JobStatus, Model, StockItem, StockMove
+from ..spoolfinish import rule_tags
+from ..spoolman import Spool, SpoolmanError, spoolman
 from ..job_ops import add_event
 from . import serialize
 
@@ -17,13 +20,16 @@ router = APIRouter(tags=["stock"])
 DB = Annotated[Session, Depends(get_session)]
 
 
-def product(s: Session, m: Model) -> dict:
+def product(s: Session, m: Model, stocked: bool | None = None) -> dict:
     items = production.stock_of(s, m.id)
     total = sum(i.quantity for i in items)
+    if stocked is None:
+        stocked = bool(items) or s.scalar(select(StockMove.id).where(StockMove.model_id == m.id).limit(1)) is not None
     return {
         **serialize.model(m),
         "stock": [{"variant": i.variant, "color": i.color, "quantity": i.quantity} for i in items],
         "stock_total": total,
+        "stocked": stocked,  # in stock now or at some point
         "stock_low": m.stock_alert is not None and total < m.stock_alert,
         "energy": production.model_energy(s, m),
     }
@@ -33,8 +39,9 @@ def product(s: Session, m: Model) -> dict:
 def list_stock(s: DB):
     """Products: every model with something printable or something in stock."""
     in_stock = set(s.scalars(select(StockItem.model_id)))
+    stocked = in_stock | set(s.scalars(select(StockMove.model_id).distinct()))
     models = s.scalars(select(Model).options(selectinload(Model.sliced), selectinload(Model.sources))).all()
-    out = [product(s, m) for m in models if m.active_sliced or m.id in in_stock]
+    out = [product(s, m, m.id in stocked) for m in models if m.active_sliced or m.id in in_stock]
     out.sort(key=lambda p: (not p["stock_low"], p["stock_total"] == 0, p["name"].lower()))
     return out
 
@@ -81,6 +88,59 @@ def remove_variant(body: ItemRef, s: DB):
     s.delete(item)
     s.commit()
     return product(s, m)
+
+
+@router.get("/stock/forecast")
+async def stock_forecast(s: DB):
+    """What the spools will still print, per spool and per product and colour."""
+    settings_store.get_all(s)  # applies the configured URL
+    if not spoolman.enabled:
+        return {"enabled": False, "error": None, "spools": [], "by_model": {}}
+    try:
+        spools = await spoolman.spools()
+    except SpoolmanError as exc:
+        return {"enabled": True, "error": str(exc), "spools": [], "by_model": {}}
+    data = forecast.compute(s, spools)
+    info = {sp.id: sp.to_dict() for sp in spools}
+    data["spools"] = [{**info[f["spool_id"]], **f} for f in data["spools"]]
+    return {"enabled": True, "error": None, **data}
+
+
+@router.get("/stock/plan-options")
+def plan_options(s: DB, material: str | None = None, color: str | None = None):
+    """Tags and model versions a spool of this material can be meant for; the tags
+    remembered for this kind of spool come first."""
+    rules = settings_store.get(s, "tag_rules") or []
+    suggested = rule_tags(rules, Spool(0, "", None, material, color, None, None)) if (material or color) else []
+    models = s.scalars(select(Model).options(selectinload(Model.sliced))).all()
+    out = []
+    tags: set[str] = set()
+    for m in models:
+        tags.update(m.tags or [])
+        versions = [
+            v for v in m.active_sliced
+            if v.filament_g and (not material or not v.material or v.material.lower() == material.lower())
+        ]
+        if not versions:
+            continue
+        out.append({
+            "model_id": m.id,
+            "model_name": m.name,
+            "tags": m.tags or [],
+            "versions": [
+                {
+                    "sliced_id": v.id,
+                    "label": forecast.version_label(v),
+                    "filament_g": v.filament_g,
+                    "pieces": max(1, v.pieces or 1),
+                    "material": v.material,
+                }
+                for v in versions
+            ],
+        })
+    out.sort(key=lambda x: x["model_name"].lower())
+    rest = sorted(t for t in tags if t not in suggested)
+    return {"suggested_tags": suggested, "tags": [*suggested, *rest], "models": out}
 
 
 @router.get("/stock/moves")

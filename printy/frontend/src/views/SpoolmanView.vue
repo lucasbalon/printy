@@ -5,6 +5,7 @@ import { useRoute, useRouter } from "vue-router";
 import { api } from "../api";
 import FinishSpoolSheet from "../components/FinishSpoolSheet.vue";
 import NewSpoolSheet from "../components/NewSpoolSheet.vue";
+import SpoolPlanSheet from "../components/SpoolPlanSheet.vue";
 import { grams } from "../format";
 import { attempt, loadSettings, loadSpools, state, toast, usePolling } from "../store";
 import type { Spool } from "../types";
@@ -80,6 +81,20 @@ const finishOpen = ref(false);
 function openFinish(sp: Spool) {
   finishId.value = sp.id;
   finishOpen.value = true;
+}
+
+// what a spool is meant for (tag and model), for the theoretical stock
+const planSpool = ref<Spool | null>(null);
+const planOpen = ref(false);
+function openPlan(sp: Spool) {
+  planSpool.value = sp;
+  planOpen.value = true;
+}
+function planText(sp: Spool): string {
+  const p = sp.plan;
+  if (!p) return "";
+  if (p.model_name) return `${p.model_name}, ≈ ${sp.plan_pieces ?? 0} pièce${(sp.plan_pieces ?? 0) > 1 ? "s" : ""}`;
+  return `${p.tag}, modèle à choisir`;
 }
 
 async function archive(sp: Spool) {
@@ -160,6 +175,15 @@ async function archive(sp: Spool) {
                 <span v-if="sp.loaded_on" class="status status--active">Sur {{ sp.loaded_on }}</span>
                 <span v-if="sp.planned_g" class="muted">{{ grams(sp.planned_g) }} prévus</span>
                 <span v-if="sp.location" class="muted">{{ sp.location }}</span>
+                <button
+                  type="button"
+                  class="tag plan-tag"
+                  :class="{ 'plan-tag--empty': !sp.plan }"
+                  :aria-label="sp.plan ? `Bobine n° ${sp.id} prévue pour ${planText(sp)} : modifier` : `Associer la bobine n° ${sp.id} à une étiquette`"
+                  @click="openPlan(sp)"
+                >
+                  {{ sp.plan ? planText(sp) : "Associer" }}
+                </button>
               </span>
               <span class="spool__actions">
                 <button v-if="sp.remaining_g" type="button" class="btn btn--ghost btn--sm" @click="openFinish(sp)">Finir</button>
@@ -176,6 +200,12 @@ async function archive(sp: Spool) {
     </template>
 
     <NewSpoolSheet :open="sheetOpen" :filament-id="presetFilament" @close="sheetOpen = false" @created="onCreated" />
+    <SpoolPlanSheet
+      :open="planOpen"
+      :spool="planSpool"
+      @close="planOpen = false"
+      @saved="planOpen = false; attempt(() => loadSpools(true))"
+    />
     <FinishSpoolSheet
       :open="finishOpen"
       :spool-id="finishId"
@@ -200,6 +230,8 @@ async function archive(sp: Spool) {
 .spool__actions { display: flex; gap: var(--space-3xs); }
 .spool__tags { display: flex; flex-wrap: wrap; gap: var(--space-3xs) var(--space-xs); justify-content: flex-end; }
 .group__add { justify-self: start; }
+.plan-tag { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.plan-tag--empty { border-style: dashed; color: var(--color-muted); }
 @media (max-width: 40rem) {
   .spool { grid-template-columns: auto minmax(0, 1fr) auto; }
   .spool > .spool__actions { grid-column: 3; grid-row: 1; }

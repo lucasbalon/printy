@@ -81,6 +81,7 @@ export interface StockVariant {
 export interface Product extends ModelSummary {
   stock: StockVariant[];
   stock_total: number;
+  stocked: boolean; // in stock now or at some point
   stock_low: boolean;
   energy: Energy;
 }
@@ -231,6 +232,44 @@ export interface Spool {
   initial_g?: number | null;
   loaded_on?: string | null;
   planned_g?: number;
+  plan?: SpoolPlan | null; // what the spool is meant for
+  plan_pieces?: number; // pieces it will still print with that model
+}
+
+export interface SpoolPlan {
+  tag: string | null;
+  sliced_id: number | null;
+  model_id: number | null;
+  model_name: string | null;
+  version: string;
+  filament_g: number | null;
+  pieces_per_print: number | null;
+}
+
+export interface PlanOptions {
+  suggested_tags: string[];
+  tags: string[];
+  models: {
+    model_id: number;
+    model_name: string;
+    tags: string[];
+    versions: { sliced_id: number; label: string; filament_g: number; pieces: number; material: string | null }[];
+  }[];
+}
+
+export interface ForecastSpool extends Spool {
+  spool_id: number;
+  plan: SpoolPlan | null;
+  prints: number;
+  pieces: number;
+  planned_pieces: number;
+}
+
+export interface Forecast {
+  enabled: boolean;
+  error: string | null;
+  spools: ForecastSpool[];
+  by_model: Record<string, { variant: string; color: string | null; coming: number }[]>;
 }
 
 export interface TagRule {

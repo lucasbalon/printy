@@ -5,6 +5,7 @@ import { api } from "../api";
 import { attempt, loadPrinters, state } from "../store";
 import type { Spool } from "../types";
 import AppSheet from "./AppSheet.vue";
+import SpoolPlanFields from "./SpoolPlanFields.vue";
 
 interface Filament {
   id: number;
@@ -29,6 +30,8 @@ const form = reactive({ vendor: "", name: "", material: "PLA", color: "#FFFFFF",
 const count = ref(1);
 const location = ref("");
 const loadOn = ref<number | null>(null);
+// what the new spools are meant for (tag and model), for the theoretical stock
+const plan = ref<{ tag: string | null; sliced_id: number | null }>({ tag: null, sliced_id: null });
 const saving = ref(false);
 const error = ref("");
 
@@ -40,6 +43,7 @@ watch(
     count.value = 1;
     location.value = "";
     loadOn.value = null;
+    plan.value = { tag: null, sliced_id: null };
     query.value = "";
     filamentId.value = props.filamentId ?? null;
     Object.assign(form, { vendor: "", name: "", material: "PLA", color: "#FFFFFF", weight: 1000, diameter: 1.75 });
@@ -58,6 +62,13 @@ const shown = computed(() => {
     ? list.filter((f) => `${f.vendor ?? ""} ${f.name} ${f.material ?? ""}`.toLowerCase().includes(q))
     : list;
 });
+// the chosen filament's material and colour, to offer the models that fit
+const chosen = computed(() =>
+  mode.value === "existing"
+    ? (filaments.value ?? []).find((f) => f.id === filamentId.value) ?? null
+    : { material: form.material, color: form.color, weight: form.weight },
+);
+
 const canSave = computed(
   () => !saving.value && (mode.value === "existing" ? !!filamentId.value : form.name.trim().length > 0),
 );
@@ -68,6 +79,7 @@ async function save() {
   error.value = "";
   try {
     const body: Record<string, unknown> = { count: count.value, location: location.value, load_on_printer_id: loadOn.value };
+    if (plan.value.tag || plan.value.sliced_id) body.plan = plan.value;
     if (mode.value === "existing") body.filament_id = filamentId.value;
     else body.filament = { ...form, name: form.name.trim(), vendor: form.vendor.trim() };
     const created = await api.post<Spool[]>("/spoolman/spools", body);
@@ -184,6 +196,16 @@ async function save() {
         </div>
       </fieldset>
 
+      <fieldset v-if="chosen" class="step">
+        <legend class="step__title">Pour quoi faire <span class="muted small">(facultatif)</span></legend>
+        <SpoolPlanFields
+          v-model="plan"
+          :material="chosen.material"
+          :color="chosen.color"
+          :initial-g="chosen.weight ?? 1000"
+        />
+      </fieldset>
+
       <p v-if="error" class="notice notice--error" role="alert">
         <AlertTriangle aria-hidden="true" />
         <span>{{ error }}</span>
@@ -245,5 +267,6 @@ async function save() {
 .step { display: grid; gap: var(--space-md); margin: 0; padding: var(--space-md) 0 0; border: 0; border-top: var(--rule-hair) solid var(--color-rule); min-width: 0; }
 .stepper { display: flex; align-items: center; gap: var(--space-sm); }
 .stepper__value { min-width: 3ch; text-align: center; font-size: var(--text-xl); }
+.step__title { padding: 0; margin-bottom: var(--space-xs); font-weight: 500; }
 .notice--error { background: var(--color-error-soft); color: var(--color-error); }
 </style>

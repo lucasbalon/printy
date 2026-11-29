@@ -8,10 +8,10 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from .. import offpeak, production
+from .. import forecast, offpeak, production
 from .. import settings as settings_store
 from ..db import get_session, utcnow
-from ..models import OPEN_STATUSES, Job, Model, Printer, SlicedFile
+from ..models import OPEN_STATUSES, Job, Model, Printer, SlicedFile, SpoolPlan
 from ..printers import manager
 from ..job_ops import add_event
 from ..scheduler import scheduler
@@ -56,8 +56,12 @@ async def list_spools(
         suggested = suggest(spools, color, material, loaded, need_g)
     else:
         pairs = [(sp, False) for sp in sorted(spools, key=lambda x: ((x.material or ""), x.name.lower(), x.id))]
+    ahead = {f["spool_id"]: f for f in forecast.compute(s, spools)["spools"]}
     items = [
-        {**sp.to_dict(), "match": match, "loaded_on": loaded_on.get(sp.id), "planned_g": round(planned.get(sp.id, 0), 1)}
+        {
+            **sp.to_dict(), "match": match, "loaded_on": loaded_on.get(sp.id), "planned_g": round(planned.get(sp.id, 0), 1),
+            "plan": ahead[sp.id]["plan"], "plan_pieces": ahead[sp.id]["pieces"],
+        }
         for sp, match in pairs
     ]
     return {
@@ -87,12 +91,44 @@ class NewFilament(BaseModel):
     diameter: float = Field(1.75, gt=0, le=5)
 
 
+class PlanIn(BaseModel):
+    tag: str | None = Field(default=None, max_length=80)
+    sliced_id: int | None = None
+
+
+def _set_plan(s: Session, spool_id: int, body: PlanIn) -> SpoolPlan | None:
+    tag = (body.tag or "").strip() or None
+    if body.sliced_id is not None and s.get(SlicedFile, body.sliced_id) is None:
+        raise HTTPException(404, "Fichier introuvable.")
+    plan = s.get(SpoolPlan, spool_id)
+    if tag is None and body.sliced_id is None:
+        if plan is not None:
+            s.delete(plan)
+        return None
+    if plan is None:
+        plan = SpoolPlan(spool_id=spool_id)
+        s.add(plan)
+    plan.tag, plan.sliced_id = tag, body.sliced_id
+    return plan
+
+
+@router.put("/spools/{spool_id}/plan")
+def set_spool_plan(spool_id: int, body: PlanIn, s: DB):
+    """What a spool is meant for: a tag and the model it will print (both optional)."""
+    plan = _set_plan(s, spool_id, body)
+    s.commit()
+    if plan is not None:
+        s.refresh(plan)
+    return {"plan": forecast.plan_dict(plan)}
+
+
 class NewSpools(BaseModel):
     filament_id: int | None = None
     filament: NewFilament | None = None
     count: int = Field(1, ge=1, le=20)
     location: str = ""
     load_on_printer_id: int | None = None
+    plan: PlanIn | None = None  # what the new spools are meant for
 
 
 @router.post("/spoolman/spools", status_code=201)
@@ -111,6 +147,10 @@ async def create_spools(body: NewSpools, s: DB):
         created = [await spoolman.create_spool(filament_id, location=body.location.strip() or None) for _ in range(body.count)]
     except SpoolmanError as exc:
         raise HTTPException(502, str(exc)) from exc
+    if body.plan is not None:
+        for sp in created:
+            _set_plan(s, sp.id, body.plan)
+        s.commit()
     if body.load_on_printer_id is not None and (p := s.get(Printer, body.load_on_printer_id)):
         p.loaded_spool_id = created[0].id
         s.commit()
@@ -129,6 +169,8 @@ async def archive_spool(spool_id: int, s: DB):
         raise HTTPException(502, str(exc)) from exc
     for p in s.scalars(select(Printer).where(Printer.loaded_spool_id == spool_id)):
         p.loaded_spool_id = None
+    if plan := s.get(SpoolPlan, spool_id):
+        s.delete(plan)
     s.commit()
     return {"ok": True}
 

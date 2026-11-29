@@ -6,13 +6,16 @@ import ModelThumb from "../components/ModelThumb.vue";
 import SpoolPicker from "../components/SpoolPicker.vue";
 import { kwh, when } from "../format";
 import { attempt, loadSpools, spoolById, state, toast, usePolling } from "../store";
-import type { Product, StockMove } from "../types";
+import type { Forecast, Product, StockMove } from "../types";
 
 const products = ref<Product[] | null>(null);
 const moves = ref<StockMove[]>([]);
 const failed = ref(false);
 const busy = ref(false);
-const filter = ref<"all" | "low" | "in">("all");
+const filter = ref<"stocked" | "all" | "low" | "in">("stocked");
+const view = ref<"products" | "colors" | "tags">("products");
+// what the spools will still print (theoretical stock); the real stock works without it
+const forecast = ref<Forecast | null>(null);
 
 async function load() {
   try {
@@ -23,20 +26,105 @@ async function load() {
   } catch {
     failed.value = true;
   }
+  forecast.value = (await api.get<Forecast>("/stock/forecast").catch(() => null)) ?? forecast.value;
 }
 usePolling(load, 15000);
 
+// ---- real stock and pieces to come, per product and colour --------------------------
+interface Row {
+  variant: string;
+  color: string | null;
+  quantity: number;
+  coming: number;
+  real: boolean; // a line of the real stock (else only to come)
+}
+function rowsOf(p: Product): Row[] {
+  const rows: Row[] = p.stock.map((v) => ({ ...v, coming: 0, real: true }));
+  for (const c of forecast.value?.by_model[String(p.id)] ?? []) {
+    const row = rows.find((r) => r.variant === c.variant);
+    if (row) row.coming += c.coming;
+    else rows.push({ variant: c.variant, color: c.color, quantity: 0, coming: c.coming, real: false });
+  }
+  return rows.sort((a, b) => a.variant.localeCompare(b.variant));
+}
+const rows = computed(() => new Map((products.value ?? []).map((p) => [p.id, rowsOf(p)])));
+const comingOf = (p: Product) => (rows.value.get(p.id) ?? []).reduce((n, r) => n + r.coming, 0);
+
 const shown = computed(() =>
   (products.value ?? []).filter((p) =>
-    filter.value === "low" ? p.stock_low : filter.value === "in" ? p.stock_total > 0 : true,
+    filter.value === "low"
+      ? p.stock_low
+      : filter.value === "in"
+        ? p.stock_total > 0
+        : filter.value === "stocked"
+          ? p.stocked || comingOf(p) > 0
+          : true,
   ),
 );
 const totals = computed(() => {
   const list = products.value ?? [];
+  const pieces = list.reduce((n, p) => n + p.stock_total, 0);
   return {
-    pieces: list.reduce((n, p) => n + p.stock_total, 0),
+    pieces,
+    theory: pieces + list.reduce((n, p) => n + comingOf(p), 0),
     low: list.filter((p) => p.stock_low).length,
   };
+});
+
+// spools without a model: they do not count in the theoretical stock yet
+const unplanned = computed(() => (forecast.value?.spools ?? []).filter((s) => !s.plan?.sliced_id).length);
+
+interface Sum {
+  key: string;
+  color: string | null;
+  real: number;
+  coming: number;
+  parts: { key: string; label: string; color: string | null; real: number; coming: number }[];
+}
+function add(map: Map<string, Sum>, key: string, color: string | null, real: number, coming: number) {
+  const s = map.get(key) ?? { key, color, real: 0, coming: 0, parts: [] };
+  s.real += real;
+  s.coming += coming;
+  s.color ??= color;
+  map.set(key, s);
+  return s;
+}
+function part(s: Sum, key: string, label: string, color: string | null, real: number, coming: number) {
+  const x = s.parts.find((p) => p.key === key);
+  if (x) {
+    x.real += real;
+    x.coming += coming;
+  } else s.parts.push({ key, label, color, real, coming });
+}
+const sorted = (map: Map<string, Sum>) =>
+  [...map.values()]
+    .filter((s) => s.real + s.coming > 0)
+    .map((s) => ({ ...s, parts: s.parts.filter((p) => p.real + p.coming > 0).sort((a, b) => b.real + b.coming - (a.real + a.coming)) }))
+    .sort((a, b) => b.real + b.coming - (a.real + a.coming) || a.key.localeCompare(b.key));
+
+// by colour: every product in that colour
+const byColor = computed(() => {
+  const map = new Map<string, Sum>();
+  for (const p of products.value ?? []) {
+    for (const r of rows.value.get(p.id) ?? []) {
+      part(add(map, r.variant, r.color, r.quantity, r.coming), `p${p.id}`, p.name, null, r.quantity, r.coming);
+    }
+  }
+  return sorted(map);
+});
+
+// by tag: every product carrying it, split by colour
+const NO_TAG = "Sans étiquette";
+const byTag = computed(() => {
+  const map = new Map<string, Sum>();
+  for (const p of products.value ?? []) {
+    for (const tag of p.tags.length ? p.tags : [NO_TAG]) {
+      for (const r of rows.value.get(p.id) ?? []) {
+        part(add(map, tag, null, r.quantity, r.coming), r.variant, r.variant, r.color, r.quantity, r.coming);
+      }
+    }
+  }
+  return sorted(map);
 });
 
 async function stockMove(p: Product, variant: string, color: string | null, delta: number, reason: StockMove["reason"]) {
@@ -125,18 +213,33 @@ const reasonLabel: Record<StockMove["reason"], string> = {
       <div class="page-head__title">
         <h1>Stock</h1>
         <p v-if="products" class="muted small">
-          <span class="mono">{{ totals.pieces }}</span> pièce{{ totals.pieces > 1 ? "s" : "" }} en stock<template v-if="totals.low">,
+          <span class="mono">{{ totals.pieces }}</span> pièce{{ totals.pieces > 1 ? "s" : "" }} en stock<template v-if="totals.theory > totals.pieces">,
+          <span class="mono">{{ totals.theory }}</span> en théorie avec les bobines</template><template v-if="totals.low">,
           <strong class="low">{{ totals.low }} sous le seuil</strong></template>
         </p>
       </div>
       <div class="page-head__actions">
-        <div class="segmented" role="group" aria-label="Filtrer">
-          <button type="button" :aria-pressed="filter === 'all'" @click="filter = 'all'">Tous</button>
-          <button type="button" :aria-pressed="filter === 'in'" @click="filter = 'in'">En stock</button>
-          <button type="button" :aria-pressed="filter === 'low'" @click="filter = 'low'">Stock bas</button>
+        <div class="segmented" role="group" aria-label="Vue">
+          <button type="button" :aria-pressed="view === 'products'" @click="view = 'products'">Produits</button>
+          <button type="button" :aria-pressed="view === 'colors'" @click="view = 'colors'">Couleurs</button>
+          <button type="button" :aria-pressed="view === 'tags'" @click="view = 'tags'">Étiquettes</button>
         </div>
       </div>
     </header>
+
+    <p v-if="forecast?.enabled && unplanned" class="hint small muted">
+      {{ unplanned }} bobine{{ unplanned > 1 ? "s" : "" }} sans modèle associé ne compte{{ unplanned > 1 ? "nt" : "" }} pas
+      dans le stock théorique.
+      <RouterLink to="/bobines">Les associer</RouterLink>
+    </p>
+    <p v-else-if="forecast?.error" class="hint small muted">Spoolman ne répond pas : stock théorique indisponible.</p>
+
+    <div v-if="products?.length && view === 'products'" class="segmented filter" role="group" aria-label="Filtrer">
+      <button type="button" :aria-pressed="filter === 'stocked'" title="En stock, déjà eu en stock ou à venir des bobines" @click="filter = 'stocked'">Suivis</button>
+      <button type="button" :aria-pressed="filter === 'in'" @click="filter = 'in'">En stock</button>
+      <button type="button" :aria-pressed="filter === 'low'" @click="filter = 'low'">Stock bas</button>
+      <button type="button" :aria-pressed="filter === 'all'" @click="filter = 'all'">Tous</button>
+    </div>
 
     <div v-if="failed && !products" class="empty empty--error">
       <h2>Stock indisponible</h2>
@@ -157,6 +260,38 @@ const reasonLabel: Record<StockMove["reason"], string> = {
       <RouterLink to="/bibliotheque" class="btn btn--primary">Ouvrir la bibliothèque</RouterLink>
     </div>
 
+    <template v-else-if="view !== 'products'">
+      <p v-if="!(view === 'colors' ? byColor : byTag).length" class="muted">Rien en stock ni à venir des bobines.</p>
+      <ul v-else class="sums" role="list">
+        <li class="sum sum--head" aria-hidden="true">
+          <span />
+          <span class="small muted">Réel</span>
+          <span class="small muted">Théorique</span>
+        </li>
+        <li v-for="s in view === 'colors' ? byColor : byTag" :key="s.key" class="sum">
+          <span class="sum__name">
+            <span v-if="view === 'colors'" class="swatch" :style="{ background: s.color ?? 'transparent' }" />
+            <strong>{{ s.key }}</strong>
+          </span>
+          <span class="sum__num mono" :aria-label="`${s.real} en stock`">{{ s.real }}</span>
+          <span class="sum__num mono" :aria-label="`${s.real + s.coming} en théorie`">
+            {{ s.real + s.coming }}<span v-if="s.coming" class="coming">+{{ s.coming }}</span>
+          </span>
+          <ul class="parts" role="list">
+            <li v-for="x in s.parts" :key="x.key" class="part small">
+              <span v-if="view === 'tags'" class="swatch" :style="{ background: x.color ?? 'transparent' }" />
+              <span class="part__name">{{ x.label }}</span>
+              <span class="mono">{{ x.real }}<span v-if="x.coming" class="coming">+{{ x.coming }}</span></span>
+            </li>
+          </ul>
+        </li>
+      </ul>
+    </template>
+
+    <p v-else-if="!shown.length && filter === 'stocked'" class="muted">
+      Aucun produit n’a encore été en stock. Les pièces arrivent à la fin d’une impression réussie, ou ajoute-les à la
+      main depuis <button type="button" class="linkish" @click="filter = 'all'">Tous</button>.
+    </p>
     <p v-else-if="!shown.length" class="muted">Aucun produit dans ce filtre.</p>
 
     <ul v-else class="list" role="list">
@@ -176,11 +311,13 @@ const reasonLabel: Record<StockMove["reason"], string> = {
             <template v-if="p.stock_alert != null">alerte sous {{ p.stock_alert }}</template>
           </p>
 
-          <ul v-if="p.stock.length" class="variants" role="list">
-            <li v-for="v in p.stock" :key="v.variant" class="variant">
+          <ul v-if="rows.get(p.id)?.length" class="variants" role="list">
+            <li v-for="v in rows.get(p.id)" :key="v.variant" class="variant">
               <span class="swatch" :style="{ background: v.color ?? 'transparent' }" />
               <span class="variant__name">{{ v.variant }}</span>
-              <span class="variant__qty mono" :aria-label="`${v.quantity} en stock`">{{ v.quantity }}</span>
+              <span class="variant__qty mono" :aria-label="`${v.quantity} en stock${v.coming ? `, ${v.coming} à venir des bobines` : ''}`">
+                {{ v.quantity }}<span v-if="v.coming" class="coming">+{{ v.coming }}</span>
+              </span>
               <span class="variant__actions">
                 <button
                   type="button"
@@ -201,7 +338,7 @@ const reasonLabel: Record<StockMove["reason"], string> = {
                   <Plus aria-hidden="true" />
                 </button>
                 <button
-                  v-if="v.quantity === 0"
+                  v-if="v.quantity === 0 && v.real && !v.coming"
                   type="button"
                   class="btn btn--ghost btn--sm"
                   :aria-label="`Retirer la couleur ${v.variant} de la liste`"
@@ -214,7 +351,8 @@ const reasonLabel: Record<StockMove["reason"], string> = {
                   v-else
                   type="button"
                   class="btn btn--secondary btn--sm"
-                  :disabled="busy"
+                  :class="{ 'is-hidden': v.quantity === 0 }"
+                  :disabled="busy || v.quantity === 0"
                   @click="stockMove(p, v.variant, v.color, -1, 'sale')"
                 >
                   Vendue
@@ -259,6 +397,7 @@ const reasonLabel: Record<StockMove["reason"], string> = {
         <div class="product__total">
           <span class="product__count">{{ p.stock_total }}</span>
           <span class="small muted">en stock</span>
+          <span v-if="comingOf(p)" class="small muted">≈ <span class="mono">{{ p.stock_total + comingOf(p) }}</span> en théorie</span>
         </div>
       </li>
     </ul>
@@ -337,11 +476,34 @@ const reasonLabel: Record<StockMove["reason"], string> = {
 }
 .colorpick input:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 
+.filter { margin-bottom: var(--space-md); }
+.hint { margin: 0 0 var(--space-md); }
+.coming { margin-left: var(--space-3xs); color: var(--color-muted); font-size: var(--text-sm); }
+.is-hidden { visibility: hidden; }
+.sums { display: grid; margin: 0; padding: 0; list-style: none; border-top: var(--rule-hair) solid var(--color-rule); }
+.sum {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 6rem 7rem;
+  align-items: center;
+  gap: var(--space-2xs) var(--space-md);
+  padding: var(--space-sm) 0;
+  border-bottom: var(--rule-hair) solid var(--color-rule);
+}
+.sum--head { padding-block: var(--space-2xs); }
+.sum--head span, .sum__num { text-align: right; }
+.sum__name { display: flex; align-items: center; gap: var(--space-xs); min-width: 0; }
+.sum__name strong { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sum__num { font-size: var(--text-lg); }
+.parts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--space-3xs) var(--space-md); margin: 0; padding: 0; list-style: none; }
+.part { display: inline-flex; align-items: center; gap: var(--space-2xs); color: var(--color-ink-2); }
+.part .swatch { width: 12px; height: 12px; }
+.linkish { padding: 0; border: 0; background: none; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; }
 td.plus { color: var(--color-success); }
 td.minus { color: var(--color-accent-strong); }
 .spec .num { text-align: right; }
 
 @media (max-width: 40rem) {
+  .sum { grid-template-columns: minmax(0, 1fr) 4rem 5rem; gap: var(--space-2xs) var(--space-sm); }
   .product { grid-template-columns: 56px minmax(0, 1fr); }
   .product__thumb { width: 56px; }
   .product__total { grid-column: 2; grid-row: 1; justify-self: end; align-self: start; }

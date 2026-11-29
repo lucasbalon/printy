@@ -82,6 +82,7 @@ def test_print_feeds_stock_and_energy(monkeypatch):
 
     p = next(x for x in client.get("/api/v1/stock").json() if x["id"] == model_id)
     assert p["stock"] == [{"variant": "Blanc mat", "color": "#F4F1EA", "quantity": 2}]
+    assert p["stocked"] is True
     assert p["stock_low"] is True  # 2 < 5
     assert p["energy"]["measured_on"] == 1
     assert p["energy"]["kwh_per_piece"] == 0.003  # 5 Wh for 2 pieces, in kWh rounded to 3 decimals

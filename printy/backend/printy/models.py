@@ -252,3 +252,18 @@ class Setting(Base):
 
     key: Mapped[str] = mapped_column(String(80), primary_key=True)
     value: Mapped[Any] = mapped_column(JSON)
+
+
+class SpoolPlan(Base):
+    """What a Spoolman spool is meant for: a tag, and the model version it will print."""
+
+    __tablename__ = "spool_plans"
+
+    spool_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)  # Spoolman id
+    tag: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    sliced_id: Mapped[int | None] = mapped_column(
+        ForeignKey("sliced_files.id", ondelete="SET NULL"), nullable=True
+    )
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
+
+    sliced: Mapped[SlicedFile | None] = relationship()
