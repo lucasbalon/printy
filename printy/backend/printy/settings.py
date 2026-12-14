@@ -45,6 +45,12 @@ DEFAULTS: dict[str, Any] = {
     # Production (V3)
     "stock_auto": True,  # add pieces to stock when a print finishes
     "ha_entities": True,  # publish sensor.printy_* entities in Home Assistant
+    # Shop site: address of its "printy" function and its key (empty: no sync)
+    "shop_url": "",
+    "shop_key": "",
+    "shop_backorders": False,  # sold-out pieces stay orderable, made after the order
+    "shop_colors": {},  # Printy colour name -> site colour code, when the name is not recognised
+    "shop_sync": {},  # internal: cursors, last answer of the site
 }
 
 

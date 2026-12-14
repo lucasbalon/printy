@@ -14,6 +14,7 @@ from ..models import Job, JobStatus, Model, StockItem, StockMove
 from ..spoolfinish import rule_tags
 from ..spoolman import Spool, SpoolmanError, spoolman
 from ..job_ops import add_event
+from ..shopsync import shop_sync
 from . import serialize
 
 router = APIRouter(tags=["stock"])
@@ -72,6 +73,7 @@ def stock_move(body: MoveIn, s: DB):
     if body.reason == "sale":
         production.consume_supplies(s, m, -body.delta)
     s.commit()
+    shop_sync.poke()
     return product(s, m)
 
 

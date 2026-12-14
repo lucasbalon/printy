@@ -3,9 +3,9 @@ import { AlertTriangle, ChevronRight, Copy, Plus, X } from "lucide-vue-next";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { api, urls } from "../api";
 import SettingNumber from "../components/SettingNumber.vue";
-import { attempt, loadEntities, loadSettings, loadSpools, state, toast } from "../store";
+import { attempt, loadEntities, loadSettings, loadShop, loadSpools, state, toast } from "../store";
 import { applyTheme, theme } from "../theme";
-import type { OffPeakRange, Settings } from "../types";
+import type { OffPeakRange, Settings, ShopStatus } from "../types";
 
 const failed = ref(false);
 const saving = ref(false);
@@ -13,6 +13,7 @@ const directPort = 5300;
 
 onMounted(async () => {
   loadEntities();
+  loadShop().catch(() => undefined);
   try {
     await loadSettings();
     syncRanges();
@@ -130,6 +131,60 @@ watch(
   },
   { immediate: true },
 );
+
+// shop site
+const shop = computed(() => state.shop);
+const shopUrl = ref("");
+const shopKey = ref("");
+const syncing = ref(false);
+watch(
+  () => s.value?.shop_url,
+  (v) => {
+    shopUrl.value = v ?? "";
+  },
+  { immediate: true },
+);
+const shopLine = computed(() => {
+  const st = shop.value;
+  if (!st?.configured) return "";
+  if (st.error) return st.error;
+  if (!st.last_ok) return "Pas encore synchronisé.";
+  const at = new Date(st.last_ok).toLocaleTimeString("fr-BE", { hour: "2-digit", minute: "2-digit" });
+  return `Synchronisé à ${at}, puis chaque minute.`;
+});
+async function saveShop() {
+  const patch: Partial<Settings> = { shop_url: shopUrl.value };
+  if (shopKey.value) patch.shop_key = shopKey.value;
+  syncing.value = true;
+  try {
+    state.settings = await api.patch<Settings>("/settings", patch);
+    shopKey.value = "";
+    if (!shopUrl.value) {
+      await loadShop();
+      toast("Synchronisation avec le site désactivée.");
+      return;
+    }
+    state.shop = await api.post<ShopStatus>("/shop/sync");
+    if (state.shop.error) toast(state.shop.error, "error");
+    else toast("Site relié.");
+  } catch (e) {
+    toast((e as Error).message, "error");
+  } finally {
+    syncing.value = false;
+  }
+}
+async function setBackorders(on: boolean) {
+  await save({ shop_backorders: on }, on ? "Commandes sans stock acceptées." : "Commandes sans stock arrêtées.");
+  state.shop = (await attempt(() => api.post<ShopStatus>("/shop/sync"))) ?? state.shop;
+}
+async function chooseColor(name: string, code: string) {
+  await save({ shop_colors: { ...(s.value?.shop_colors ?? {}), [name]: code } }, "Couleur associée.");
+  await loadShop().catch(() => undefined);
+}
+async function alignSite() {
+  const skus = shop.value?.differences.map((d) => d.sku) ?? [];
+  state.shop = (await attempt(() => api.post<ShopStatus>("/shop/align", { skus }), "Stock du site mis à jour.")) ?? state.shop;
+}
 
 // slicer upload
 const orcaUrl = computed(() => `http://${window.location.hostname}:${directPort}`);
@@ -480,6 +535,78 @@ async function rotateKey() {
         </div>
       </section>
 
+      <!-- Shop site -->
+      <section class="panel group">
+        <div class="group__intro">
+          <h2>Site de vente</h2>
+          <p class="muted small">Le stock des pièces reliées au site (« Sur le site » sur chaque article) suit les ventes, et le site suit tes impressions.</p>
+        </div>
+        <div class="group__body">
+          <form class="field" @submit.prevent="saveShop">
+            <label for="shop-url">Adresse de la synchronisation</label>
+            <input
+              id="shop-url"
+              v-model.trim="shopUrl"
+              class="input mono"
+              type="url"
+              inputmode="url"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="https://….supabase.co/functions/v1/printy"
+            />
+            <label for="shop-key" class="shop-key">Clé</label>
+            <div class="inline">
+              <input
+                id="shop-key"
+                v-model.trim="shopKey"
+                class="input mono"
+                type="password"
+                autocomplete="off"
+                :placeholder="s.shop_key_set ? 'Enregistrée' : 'PRINTY_SYNC_KEY du site'"
+              />
+              <button type="submit" class="btn btn--secondary" :disabled="syncing">
+                {{ syncing ? "Test…" : "Tester et enregistrer" }}
+              </button>
+            </div>
+            <span class="field__help" :class="{ 'field__help--error': !!shop?.error }">{{ shopLine }}</span>
+          </form>
+          <template v-if="shop?.configured">
+            <label class="switch">
+              <input type="checkbox" :checked="s.shop_backorders" @change="setBackorders(($event.target as HTMLInputElement).checked)" />
+              <span class="switch__track" aria-hidden="true" />
+              <span class="switch__text">
+                <span>Commandes sans stock</span>
+                <small>Une pièce épuisée reste en vente sur le site et passe en tête des pièces à fabriquer. La commande est « à vérifier » si tes bobines ou tes fournitures ne suffisent pas.</small>
+              </span>
+            </label>
+            <div v-if="shop.unmatched_colors.length" class="field">
+              <span class="field__label">Couleurs inconnues du site</span>
+              <div v-for="name in shop.unmatched_colors" :key="name" class="inline">
+                <label :for="`shop-color-${name}`" class="small">« {{ name }} » correspond à</label>
+                <select :id="`shop-color-${name}`" class="input" @change="chooseColor(name, ($event.target as HTMLSelectElement).value)">
+                  <option value="" selected disabled>Choisir…</option>
+                  <option v-for="c in shop.colors" :key="c.code" :value="c.code">{{ c.name }}</option>
+                </select>
+              </div>
+              <span class="field__help">Sans correspondance, ces pièces ne sont pas comptées sur le site.</span>
+            </div>
+            <div v-if="shop.differences.length" class="field">
+              <span class="field__label">Écarts entre le site et Printy</span>
+              <ul class="rules" role="list">
+                <li v-for="d in shop.differences" :key="d.sku" class="rules__row small">
+                  <span>{{ d.label }} : {{ d.site }} sur le site, {{ d.printy }} dans Printy</span>
+                </li>
+              </ul>
+              <div class="row">
+                <button type="button" class="btn btn--secondary" @click="alignSite">Mettre le site comme Printy</button>
+              </div>
+              <span class="field__help">Ou corrige le stock dans Printy : la correction part vers le site.</span>
+            </div>
+          </template>
+          <p class="small muted">Laisse l’adresse vide pour arrêter la synchronisation. La clé est celle de PRINTY_SYNC_KEY dans les secrets des fonctions du site.</p>
+        </div>
+      </section>
+
       <!-- Appearance -->
       <section class="panel group">
         <div class="group__intro">
@@ -546,6 +673,8 @@ async function rotateKey() {
 .group__body { display: grid; gap: var(--space-md); align-content: start; min-width: 0; }
 .checks { display: grid; gap: var(--space-sm); }
 .inline { display: flex; gap: var(--space-xs); }
+.inline > label { align-self: center; }
+.shop-key { margin-top: var(--space-xs); }
 .tagrow { display: flex; flex-wrap: wrap; gap: var(--space-2xs); }
 .tag__x { display: grid; place-items: center; width: 22px; height: 22px; margin-right: -4px; padding: 0; border: 0; background: none; color: var(--color-muted); cursor: pointer; }
 .tag__x:hover { color: var(--color-ink); background: var(--color-paper-2); }

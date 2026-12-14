@@ -13,6 +13,17 @@ export const SHOP_PIECES: ShopPiece[] = [
 ];
 export const NOT_ON_SHOP = "none";
 
+/** Base colours of the site (its colour codes), as the cart draws them. */
+export const SITE_COLORS: Record<string, string> = {
+  vert: "#777E71",
+  corail: "#FF6E66",
+  beige: "#DBBAA5",
+  mandarine: "#FF8C00",
+  rouge: "#BB3D43",
+  peche: "#F6BF8B",
+  aubergine: "#753E4C",
+};
+
 export const shopLabel = (key: string | null) => SHOP_PIECES.find((p) => p.key === key)?.label ?? null;
 
 /** The shop piece a model name most likely is, to pre-select it (the user confirms). */

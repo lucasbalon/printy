@@ -36,6 +36,7 @@ def move(
     color: str | None = None,
     job_id: int | None = None,
     note: str = "",
+    source: str | None = None,
 ) -> StockItem:
     item = s.scalar(select(StockItem).where(StockItem.model_id == model_id, StockItem.variant == variant))
     if item is None:
@@ -44,17 +45,17 @@ def move(
     elif color:
         item.color = color  # the latest colour chosen for this name wins
     item.quantity = max(0, item.quantity + delta)
-    s.add(StockMove(model_id=model_id, variant=variant, delta=delta, reason=reason, job_id=job_id, note=note))
+    s.add(StockMove(model_id=model_id, variant=variant, delta=delta, reason=reason, job_id=job_id, note=note, source=source))
     return item
 
 
-def consume_supplies(s: Session, model: Model, sold: int) -> None:
+def consume_supplies(s: Session, model: Model, sold: int, *, source: str | None = None) -> None:
     """Supplies that leave with each sold piece of a model carrying their tag (a cord
     per base). A cancelled sale (sold < 0) puts them back."""
     if model.kind == SUPPLY or not model.tags or sold == 0:
         return
     for sup in s.scalars(select(Model).where(Model.kind == SUPPLY, Model.consume_tag.in_(model.tags))):
-        move(s, sup.id, NO_COLOR, -sold * max(1, sup.consume_qty or 1), "sale", note=f"Avec {model.name}")
+        move(s, sup.id, NO_COLOR, -sold * max(1, sup.consume_qty or 1), "sale", note=f"Avec {model.name}", source=source)
 
 
 def stock_of(s: Session, model_id: int) -> list[StockItem]:

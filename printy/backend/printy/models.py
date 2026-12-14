@@ -253,6 +253,8 @@ class StockMove(Base):
     reason: Mapped[str] = mapped_column(String(20))  # print | sale | adjust | defect
     job_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     note: Mapped[str] = mapped_column(Text, default="")
+    # "shop": came from the shop site (a sale there, a piece made for an order), never sent back
+    source: Mapped[str | None] = mapped_column(String(10), nullable=True)
     at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, index=True)
 
 

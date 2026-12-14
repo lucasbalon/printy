@@ -20,6 +20,7 @@ from ..db import get_session
 from ..ha import ha
 from ..ha_entities import publisher
 from ..scheduler import scheduler
+from ..shopsync import shop_sync
 from ..spoolman import Spoolman, SpoolmanError
 
 router = APIRouter(tags=["settings"])
@@ -31,6 +32,9 @@ _TIME = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 @router.get("/settings")
 def get_settings(s: DB):
     values = settings_store.get_all(s)
+    # the site's key is never sent back to the browser; its state has its own page
+    values["shop_key_set"] = bool(values.pop("shop_key", ""))
+    values.pop("shop_sync", None)
     return {
         **values,
         "env": {
@@ -84,6 +88,10 @@ class SettingsPatch(BaseModel):
     spool_reminder_morning: str | None = None
     stock_auto: bool | None = None
     ha_entities: bool | None = None
+    shop_url: str | None = Field(None, max_length=300)
+    shop_key: str | None = Field(None, max_length=200)
+    shop_backorders: bool | None = None
+    shop_colors: dict[str, str] | None = None
 
 
 @router.patch("/settings")
@@ -95,7 +103,18 @@ def patch_settings(body: SettingsPatch, s: DB):
     for r in values.get("off_peak", []):
         if not (_TIME.match(r["start"]) and _TIME.match(r["end"])):
             raise HTTPException(422, "Heures au format HH:MM attendues.")
+    if "shop_url" in values:
+        values["shop_url"] = values["shop_url"].strip()
+        if values["shop_url"] and not re.match(r"^https?://", values["shop_url"]):
+            raise HTTPException(422, "Adresse du site : elle commence par https://.")
+        if values["shop_url"] != settings_store.get(s, "shop_url"):
+            values["shop_sync"] = {}  # another site: start over
+    if "shop_key" in values:
+        values["shop_key"] = values["shop_key"].strip()
+    shop_changed = any(k.startswith("shop_") for k in values)
     settings_store.set_many(s, values)
+    if shop_changed:
+        shop_sync.poke()
     return get_settings(s)
 
 

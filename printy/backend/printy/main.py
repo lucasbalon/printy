@@ -11,12 +11,13 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from .api import jobs, library, octoprint, printers, settings, spools, stock
+from .api import jobs, library, octoprint, printers, settings, shop, spools, stock
 from .config import config
 from .db import init_db
 from .ha import ha
 from .printers import manager
 from .scheduler import scheduler
+from .shopsync import shop_sync
 from .watcher import watch_inbox
 
 logging.basicConfig(
@@ -36,6 +37,7 @@ async def lifespan(_app: FastAPI):
     shutil.rmtree(config.library_dir / ".tmp", ignore_errors=True)  # interrupted uploads
     await manager.sync()
     scheduler.start()
+    shop_sync.start()
     watcher = asyncio.create_task(watch_inbox(), name="inbox")
     log.info("Printy started (Home Assistant: %s)", config.in_home_assistant)
     yield
@@ -43,6 +45,7 @@ async def lifespan(_app: FastAPI):
     with suppress(asyncio.CancelledError):
         await watcher
     await scheduler.stop()
+    await shop_sync.stop()
     await manager.close()
     await ha.close()
 
@@ -61,7 +64,7 @@ async def restrict_direct_port(request: Request, call_next):
     return await call_next(request)
 
 
-for module in (library, printers, jobs, settings, spools, stock):
+for module in (library, printers, jobs, settings, spools, stock, shop):
     app.include_router(module.router, prefix="/api/v1")
 app.include_router(octoprint.router)
 

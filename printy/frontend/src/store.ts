@@ -1,6 +1,6 @@
 import { onBeforeUnmount, onMounted, reactive, ref } from "vue";
 import { api, ApiError } from "./api";
-import type { DriverInfo, HaEntities, Job, Printer, Settings, Spool, SpoolList } from "./types";
+import type { DriverInfo, HaEntities, Job, Printer, Settings, ShopStatus, Spool, SpoolList } from "./types";
 
 // ---- toasts ---------------------------------------------------------------
 
@@ -52,7 +52,13 @@ export const state = reactive({
   attention: [] as Job[],
   pending: 0, // imported files waiting to be filed
   spools: { enabled: false, error: null, spools: [] } as SpoolList,
+  shop: null as ShopStatus | null, // sync with the shop site
 });
+
+/** The shop site's state as Printy last saw it (pieces to make for orders, gaps). */
+export async function loadShop() {
+  state.shop = await api.get<ShopStatus>("/shop");
+}
 
 /** All spools (unsorted), refreshed at most every 20 s unless forced. */
 let spoolsAt = 0;

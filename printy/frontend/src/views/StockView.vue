@@ -4,6 +4,7 @@ import { computed, ref } from "vue";
 import { api } from "../api";
 import ModelThumb from "../components/ModelThumb.vue";
 import ShopPieceIcon from "../components/ShopPieceIcon.vue";
+import ShopToMake from "../components/ShopToMake.vue";
 import SpoolPicker from "../components/SpoolPicker.vue";
 import SupplySheet from "../components/SupplySheet.vue";
 import { kwh, when } from "../format";
@@ -318,6 +319,8 @@ const reasonLabel = (m: StockMove) => (m.reason === "sale" && m.delta > 0 ? "Ven
         </div>
       </div>
     </header>
+
+    <ShopToMake />
 
     <div v-if="products" class="stats">
       <p class="stat">

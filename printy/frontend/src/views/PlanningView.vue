@@ -6,6 +6,7 @@ import { api } from "../api";
 import JobSheet from "../components/JobSheet.vue";
 import ModelThumb from "../components/ModelThumb.vue";
 import ScheduleSheet, { type SchedulePreset } from "../components/ScheduleSheet.vue";
+import ShopToMake from "../components/ShopToMake.vue";
 import {
   addDays,
   duration,
@@ -449,6 +450,9 @@ const weekHours = computed(() => weekJobs.value.reduce((acc, j) => acc + j.durat
         </button>
       </div>
     </header>
+
+    <!-- Orders of the site waiting for pieces not in stock -->
+    <ShopToMake />
 
     <!-- Waiting for the user -->
     <section v-if="state.attention.length" class="attention" aria-label="À traiter">

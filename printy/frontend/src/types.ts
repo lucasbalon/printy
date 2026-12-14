@@ -381,6 +381,11 @@ export interface Settings {
   spool_reminder_morning: string | null;
   stock_auto: boolean;
   ha_entities: boolean;
+  shop_url: string;
+  shop_key: string; // only sent, never received
+  shop_key_set: boolean;
+  shop_backorders: boolean;
+  shop_colors: Record<string, string>;
   env: {
     home_assistant: boolean;
     inbox_dir: string;
@@ -400,4 +405,31 @@ export interface HaEntities {
   cameras: EntityOption[];
   power_sensors: EntityOption[];
   notify: EntityOption[];
+}
+
+/** Stock sync with the shop site (GET /shop). */
+export interface ShopToMake {
+  order: string;
+  sku: string;
+  label: string;
+  piece: string; // "base:socle-2", "shade:mira"
+  color_code: string | null;
+  missing: number;
+  paid_at: string | null;
+  model_id: number | null;
+  model_name: string | null;
+}
+
+export interface ShopStatus {
+  configured: boolean;
+  backorders: boolean;
+  backorders_on: boolean | null;
+  last_ok: string | null;
+  error: string | null;
+  error_at: string | null;
+  to_make: ShopToMake[];
+  differences: { sku: string; label: string; site: number; printy: number }[];
+  unmatched_colors: string[];
+  colors: { code: string; name: string }[];
+  colors_chosen: Record<string, string>;
 }
