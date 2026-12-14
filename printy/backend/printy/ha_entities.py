@@ -257,7 +257,7 @@ class EntityPublisher:
         stock: dict[str, int] = {}
         for m in s.scalars(select(Model)):
             qty = sum(i.quantity for i in s.scalars(select(StockItem).where(StockItem.model_id == m.id)))
-            if qty:
+            if qty and m.kind != "supply":  # pieces only: a cord is not a piece
                 stock[m.name] = qty
             if m.stock_alert is not None and qty < m.stock_alert:
                 low.append(m.name)

@@ -1,0 +1,29 @@
+// Pieces sold on the shop (lamarmotte-web, table shop_parts): a Printy article is linked
+// to one by the start of its SKU. Shades are always white, bases come in colours.
+export interface ShopPiece {
+  key: string; // "shade:mira", "base:socle-2"
+  label: string;
+}
+
+export const SHOP_PIECES: ShopPiece[] = [
+  { key: "shade:mira", label: "Abat-jour Mira" },
+  { key: "shade:vega", label: "Abat-jour Vega" },
+  { key: "base:socle-1", label: "Socle Texturé" },
+  { key: "base:socle-2", label: "Socle Cannelé" },
+];
+export const NOT_ON_SHOP = "none";
+
+export const shopLabel = (key: string | null) => SHOP_PIECES.find((p) => p.key === key)?.label ?? null;
+
+/** The shop piece a model name most likely is, to pre-select it (the user confirms). */
+export function guessShopPiece(name: string): string | null {
+  const n = name.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  if (/socle|base/.test(n)) {
+    if (n.includes("cannel")) return "base:socle-2";
+    if (/textur|lisse/.test(n)) return "base:socle-1";
+    return null;
+  }
+  if (n.includes("mira")) return "shade:mira";
+  if (n.includes("vega")) return "shade:vega";
+  return null;
+}

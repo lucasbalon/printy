@@ -11,6 +11,7 @@ from .models import Job, JobStatus, Model, SlicedFile, StockItem, StockMove
 from .spoolman import Spool
 
 NO_COLOR = "Sans couleur"
+SUPPLY = "supply"  # Model.kind of a bought item (cord, bulb)
 ENERGY_HISTORY = 5  # finished prints averaged for the energy of a piece
 
 
@@ -45,6 +46,15 @@ def move(
     item.quantity = max(0, item.quantity + delta)
     s.add(StockMove(model_id=model_id, variant=variant, delta=delta, reason=reason, job_id=job_id, note=note))
     return item
+
+
+def consume_supplies(s: Session, model: Model, sold: int) -> None:
+    """Supplies that leave with each sold piece of a model carrying their tag (a cord
+    per base). A cancelled sale (sold < 0) puts them back."""
+    if model.kind == SUPPLY or not model.tags or sold == 0:
+        return
+    for sup in s.scalars(select(Model).where(Model.kind == SUPPLY, Model.consume_tag.in_(model.tags))):
+        move(s, sup.id, NO_COLOR, -sold * max(1, sup.consume_qty or 1), "sale", note=f"Avec {model.name}")
 
 
 def stock_of(s: Session, model_id: int) -> list[StockItem]:

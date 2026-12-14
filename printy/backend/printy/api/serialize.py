@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import PurePosixPath
 from typing import Any
 
 from sqlalchemy import select
@@ -64,6 +65,15 @@ def source(f: SourceFile) -> dict[str, Any]:
     return {"id": f.id, "filename": f.filename, "size": f.size, "created_at": f.created_at.isoformat()}
 
 
+def clean_tag(tag: str | None) -> str | None:
+    tag = (tag or "").strip().lower()
+    return tag or None
+
+
+def clean_tags(tags: list[str]) -> list[str]:
+    return sorted({t for t in (clean_tag(x) for x in tags) if t})
+
+
 def model(m: Model, *, full: bool = False) -> dict[str, Any]:
     active = m.active_sliced
     cover = next((f for f in reversed(active) if f.thumbnail), None)  # the newest picture
@@ -79,6 +89,12 @@ def model(m: Model, *, full: bool = False) -> dict[str, Any]:
         "filament_g": min((f.filament_g for f in active if f.filament_g), default=None),
         "colors": sorted({f.color for f in active if f.color}),
         "stock_alert": m.stock_alert,
+        "kind": m.kind or "print",
+        # the photo's file name changes with each new photo: it also busts the cache
+        "photo": PurePosixPath(m.photo).stem if m.photo else None,
+        "consume_tag": m.consume_tag,
+        "consume_qty": m.consume_qty or 1,
+        "shop_part": m.shop_part,
         "materials": sorted({f.material for f in active if f.material}),
         # a new file may replace an older version: shown until the user decides
         "version_offer": any(f.replaces_id for f in active),

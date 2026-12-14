@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import JSON, Boolean, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, Float, ForeignKey, Integer, String, Text, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base, UTCDateTime, utcnow
@@ -21,6 +21,15 @@ class Model(Base):
     tags: Mapped[list[str]] = mapped_column(JSON, default=list)
     # production (V3)
     stock_alert: Mapped[int | None] = mapped_column(Integer, nullable=True)  # warn under this total
+    # "print": made on a printer, listed in the library; "supply": bought (cord, bulb),
+    # stock only. A supply may leave with each sale of a piece carrying consume_tag.
+    kind: Mapped[str] = mapped_column(String(20), default="print", server_default=text("'print'"))
+    photo: Mapped[str | None] = mapped_column(String(500), nullable=True)  # relative to library dir
+    consume_tag: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    consume_qty: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    # the piece sold on the shop (lamarmotte-web), as its SKU starts: "shade:mira",
+    # "base:socle-2"; "none" when it is not sold there. Drives the preview and the sync.
+    shop_part: Mapped[str | None] = mapped_column(String(40), nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
 

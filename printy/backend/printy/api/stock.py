@@ -25,23 +25,29 @@ def product(s: Session, m: Model, stocked: bool | None = None) -> dict:
     total = sum(i.quantity for i in items)
     if stocked is None:
         stocked = bool(items) or s.scalar(select(StockMove.id).where(StockMove.model_id == m.id).limit(1)) is not None
+    supply = m.kind == production.SUPPLY
     return {
         **serialize.model(m),
         "stock": [{"variant": i.variant, "color": i.color, "quantity": i.quantity} for i in items],
         "stock_total": total,
-        "stocked": stocked,  # in stock now or at some point
+        "stocked": stocked or supply,  # in stock now or at some point; a supply always counts
         "stock_low": m.stock_alert is not None and total < m.stock_alert,
-        "energy": production.model_energy(s, m),
+        "energy": production.model_energy(s, m) if not supply else {"kwh_per_piece": None, "measured_on": 0, "history": []},
     }
 
 
 @router.get("/stock")
 def list_stock(s: DB):
-    """Products: every model with something printable or something in stock."""
+    """Articles: every model with something printable or something in stock, and the
+    supplies (bought items)."""
     in_stock = set(s.scalars(select(StockItem.model_id)))
     stocked = in_stock | set(s.scalars(select(StockMove.model_id).distinct()))
     models = s.scalars(select(Model).options(selectinload(Model.sliced), selectinload(Model.sources))).all()
-    out = [product(s, m, m.id in stocked) for m in models if m.active_sliced or m.id in in_stock]
+    out = [
+        product(s, m, m.id in stocked)
+        for m in models
+        if m.active_sliced or m.id in in_stock or m.kind == production.SUPPLY
+    ]
     out.sort(key=lambda p: (not p["stock_low"], p["stock_total"] == 0, p["name"].lower()))
     return out
 
@@ -63,6 +69,36 @@ def stock_move(body: MoveIn, s: DB):
     if body.delta == 0:
         raise HTTPException(422, "Quantité nulle.")
     production.move(s, m.id, body.variant.strip(), body.delta, body.reason, color=body.color, note=body.note)
+    if body.reason == "sale":
+        production.consume_supplies(s, m, -body.delta)
+    s.commit()
+    return product(s, m)
+
+
+class SupplyIn(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    quantity: int = Field(0, ge=0, le=100000)
+    stock_alert: int | None = Field(None, ge=0, le=100000)
+    tags: list[str] = []
+    consume_tag: str | None = Field(None, max_length=80)
+    consume_qty: int = Field(1, ge=1, le=100)
+
+
+@router.post("/stock/supplies")
+def create_supply(body: SupplyIn, s: DB):
+    """A bought item (cord, bulb): stock only, never printed."""
+    m = Model(
+        name=body.name.strip(),
+        kind=production.SUPPLY,
+        tags=serialize.clean_tags(body.tags),
+        stock_alert=body.stock_alert,
+        consume_tag=serialize.clean_tag(body.consume_tag),
+        consume_qty=body.consume_qty,
+    )
+    s.add(m)
+    s.flush()
+    if body.quantity:
+        production.move(s, m.id, production.NO_COLOR, body.quantity, "adjust", note="Stock de départ")
     s.commit()
     return product(s, m)
 

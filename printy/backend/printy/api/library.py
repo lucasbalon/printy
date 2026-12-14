@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, selectinload
 
-from .. import library
+from .. import library, production
 from ..config import config
 from ..db import get_session, utcnow
 from ..models import OPEN_STATUSES, Job, Model, PendingFile, SlicedFile, SourceFile
@@ -21,7 +21,11 @@ DB = Annotated[Session, Depends(get_session)]
 
 @router.get("/models")
 def list_models(s: DB, q: str = "", tag: str = ""):
-    stmt = select(Model).options(selectinload(Model.sliced), selectinload(Model.sources))
+    stmt = (
+        select(Model)
+        .options(selectinload(Model.sliced), selectinload(Model.sources))
+        .where(Model.kind != production.SUPPLY)  # bought items live in the stock only
+    )
     if q:
         like = f"%{q.lower()}%"
         stmt = stmt.where(or_(Model.name.ilike(like), Model.description.ilike(like)))
@@ -34,7 +38,7 @@ def list_models(s: DB, q: str = "", tag: str = ""):
 @router.get("/tags")
 def list_tags(s: DB):
     counts: dict[str, int] = {}
-    for tags in s.scalars(select(Model.tags)):
+    for tags in s.scalars(select(Model.tags).where(Model.kind != production.SUPPLY)):
         for t in tags or []:
             counts[t] = counts.get(t, 0) + 1
     return [{"name": k, "count": v} for k, v in sorted(counts.items())]
@@ -54,6 +58,10 @@ class ModelPatch(BaseModel):
     tags: list[str] | None = None
     stock_alert: int | None = Field(None, ge=0, le=100000)
     clear_stock_alert: bool = False
+    consume_tag: str | None = Field(None, max_length=80)  # "" stops the consumption
+    consume_qty: int | None = Field(None, ge=1, le=100)
+    # "shade:mira", "base:socle-2", "none" (not on the shop), "" to forget
+    shop_part: str | None = Field(None, pattern=r"^((shade|base):[a-z0-9-]{1,30}|none)?$")
 
 
 @router.patch("/models/{model_id}")
@@ -66,11 +74,60 @@ def patch_model(model_id: int, body: ModelPatch, s: DB):
     if body.description is not None:
         m.description = body.description
     if body.tags is not None:
-        m.tags = sorted({t.strip().lower() for t in body.tags if t.strip()})
+        m.tags = serialize.clean_tags(body.tags)
     if body.stock_alert is not None or body.clear_stock_alert:
         m.stock_alert = None if body.clear_stock_alert else body.stock_alert
+    if body.consume_tag is not None:
+        m.consume_tag = serialize.clean_tag(body.consume_tag)
+    if body.consume_qty is not None:
+        m.consume_qty = body.consume_qty
+    if body.shop_part is not None:
+        m.shop_part = body.shop_part or None
     s.commit()
     return serialize.model(m, full=True)
+
+
+PHOTO_MAX_PX = 1200
+
+
+@router.post("/models/{model_id}/photo")
+def set_photo(model_id: int, s: DB, file: UploadFile = File(...)):
+    """A photo of the article (taken with the phone): shown in the stock instead of
+    the slicer's preview."""
+    m = s.get(Model, model_id)
+    if m is None:
+        raise HTTPException(404, "Article introuvable.")
+    try:
+        data = library.photo_jpeg(file.file, PHOTO_MAX_PX)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    old = m.photo
+    m.photo = library.save_photo(model_id, data)
+    s.commit()
+    if old:
+        library.delete_file(old)
+    return serialize.model(m, full=True)
+
+
+@router.delete("/models/{model_id}/photo")
+def delete_photo(model_id: int, s: DB):
+    m = s.get(Model, model_id)
+    if m is None:
+        raise HTTPException(404, "Article introuvable.")
+    if m.photo:
+        library.delete_file(m.photo)
+        m.photo = None
+        s.commit()
+    return serialize.model(m, full=True)
+
+
+@router.get("/models/{model_id}/photo")
+def get_photo(model_id: int, s: DB):
+    m = s.get(Model, model_id)
+    if m is None or not m.photo:
+        raise HTTPException(404)
+    # the file name changes with each photo: the browser may keep it long
+    return FileResponse(config.library_dir / m.photo, headers={"Cache-Control": "max-age=31536000, immutable"})
 
 
 class SlicedPatch(BaseModel):

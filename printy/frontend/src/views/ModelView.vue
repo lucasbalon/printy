@@ -5,6 +5,7 @@ import { useRouter } from "vue-router";
 import { api, urls } from "../api";
 import ModelThumb from "../components/ModelThumb.vue";
 import { bytes, duration, grams, kwh, when } from "../format";
+import { NOT_ON_SHOP, SHOP_PIECES } from "../shop";
 import { attempt, libraryVersion, toast, uploadFiles, uploading, uploadProgress } from "../store";
 import type { ModelFull, Product } from "../types";
 
@@ -103,11 +104,8 @@ function num(v: string): number | null {
   const n = Number(v.replace(",", "."));
   return v.trim() === "" || Number.isNaN(n) ? null : n;
 }
-async function saveAlert(raw: string) {
-  const v = num(raw);
-  await patch(v === null ? { clear_stock_alert: true } : { stock_alert: Math.round(v) }, "Seuil enregistré.");
-  loadProduct().catch(() => undefined);
-}
+// the piece sold on the shop: its drawing in the stock, and the sync with the site
+const saveShopPart = (v: string) => patch({ shop_part: v }, "Pièce du site enregistrée.");
 async function savePieces(id: number, raw: string) {
   const v = Math.round(num(raw) ?? 1);
   if (v < 1) return;
@@ -260,6 +258,15 @@ function schedule(slicedId?: number) {
                 <input v-model="newTag" class="input tagform__input" placeholder="Ajouter une étiquette" aria-label="Nouvelle étiquette" />
               </form>
             </div>
+          </div>
+
+          <div class="field">
+            <label for="m-shop">Sur le site</label>
+            <select id="m-shop" class="input" :value="model.shop_part ?? ''" @change="saveShopPart(($event.target as HTMLSelectElement).value)">
+              <option value="" disabled>À choisir</option>
+              <option v-for="s in SHOP_PIECES" :key="s.key" :value="s.key">{{ s.label }}</option>
+              <option :value="NOT_ON_SHOP">Pas vendu sur le site</option>
+            </select>
           </div>
 
           <div class="field">
@@ -421,11 +428,6 @@ function schedule(slicedId?: number) {
                   </span>
                 </li>
               </ol>
-            </div>
-            <div class="field">
-              <label for="m-alert">Alerte si stock sous</label>
-              <input id="m-alert" class="input mono" inputmode="numeric" :value="model.stock_alert ?? ''" placeholder="–"
-                     @change="saveAlert(($event.target as HTMLInputElement).value)" />
             </div>
           </div>
         </div>

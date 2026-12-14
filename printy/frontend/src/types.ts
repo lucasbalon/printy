@@ -56,6 +56,11 @@ export interface ModelSummary {
   updated_at: string;
   stock_alert: number | null;
   version_offer: boolean; // a new file may replace an older version
+  kind: "print" | "supply"; // supply: bought (cord, bulb), stock only
+  photo: string | null; // version of the article's photo, if any
+  consume_tag: string | null; // a supply leaves with each sold piece carrying this tag
+  consume_qty: number;
+  shop_part: string | null; // "shade:mira", "base:socle-2", "none" (not on the shop)
 }
 
 export interface JobPreview {

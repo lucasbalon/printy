@@ -10,6 +10,7 @@ history (and energy measures) stay.
 from __future__ import annotations
 
 import hashlib
+import io
 import logging
 import re
 import shutil
@@ -271,6 +272,30 @@ def replace_version(s: Session, new: SlicedFile) -> SlicedFile | None:
 
 def delete_file(path: str) -> None:
     (config.library_dir / path).unlink(missing_ok=True)
+
+
+def photo_jpeg(stream: BinaryIO, max_px: int) -> bytes:
+    """A phone photo made light: upright (EXIF), at most max_px wide or high, JPEG."""
+    from PIL import Image, ImageOps, UnidentifiedImageError
+
+    try:
+        with Image.open(stream) as img:
+            img = ImageOps.exif_transpose(img).convert("RGB")
+            img.thumbnail((max_px, max_px))
+            out = io.BytesIO()
+            img.save(out, "JPEG", quality=85, optimize=True)
+            return out.getvalue()
+    except (UnidentifiedImageError, OSError) as exc:
+        raise ValueError("Cette image n’est pas lisible. Essaie une photo JPEG ou PNG.") from exc
+
+
+def save_photo(model_id: int, data: bytes) -> str:
+    """Stores the photo under the model's folder; a new name each time."""
+    dest_dir = config.library_dir / str(model_id)
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    dest = dest_dir / f"photo-{uuid.uuid4().hex[:12]}.jpg"
+    dest.write_bytes(data)
+    return dest.relative_to(config.library_dir).as_posix()
 
 
 def delete_model_dir(model_id: int) -> None:

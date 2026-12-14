@@ -54,6 +54,7 @@ export const api = {
 
 export const urls = {
   thumbnail: (slicedId: number) => `${BASE}/sliced/${slicedId}/thumbnail`,
+  photo: (modelId: number, version: string) => `${BASE}/models/${modelId}/photo?v=${version}`,
   downloadSliced: (id: number) => `${BASE}/sliced/${id}/download`,
   downloadSource: (id: number) => `${BASE}/sources/${id}/download`,
   printerSnapshot: (id: number) => `${BASE}/printers/${id}/snapshot?t=${Date.now()}`,
