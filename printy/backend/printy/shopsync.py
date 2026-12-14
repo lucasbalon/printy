@@ -14,6 +14,7 @@ import asyncio
 import logging
 import re
 import secrets
+import time
 import unicodedata
 from contextlib import suppress
 from typing import Any
@@ -33,7 +34,11 @@ log = logging.getLogger("printy.shop")
 
 SHOP = "shop"
 NOT_ON_SHOP = "none"
-INTERVAL_S = 60
+# The site is asked every 10 minutes (orders are rare); a change in Printy's stock is
+# sent at once (poke), and opening Printy asks again if the last exchange is older
+# than FRESH_S (freshen).
+INTERVAL_S = 600
+FRESH_S = 60
 MAX_MOVES = 400
 
 
@@ -184,6 +189,7 @@ class ShopSync:
         self._wake = asyncio.Event()
         self._lock = asyncio.Lock()
         self._task: asyncio.Task[None] | None = None
+        self._ran_at = 0.0  # time.monotonic() of the last exchange started
 
     def start(self) -> None:
         self._task = asyncio.create_task(self._loop(), name="shop-sync")
@@ -195,8 +201,17 @@ class ShopSync:
                 await self._task
 
     def poke(self) -> None:
-        """Something changed in the stock: sync soon rather than within the minute."""
+        """Something changed in the stock: sync now rather than at the next round."""
         self._wake.set()
+
+    def freshen(self) -> bool:
+        """Printy is being looked at: sync now if the last exchange is older than FRESH_S.
+        True when an exchange was asked for."""
+        if self._task is None or time.monotonic() - self._ran_at < FRESH_S:
+            return False
+        self._ran_at = time.monotonic()  # one request, however many pages ask
+        self._wake.set()
+        return True
 
     async def _loop(self) -> None:
         while True:
@@ -212,6 +227,7 @@ class ShopSync:
 
     async def run(self, align: list[str] | None = None) -> None:
         """One exchange with the site. `align`: site pieces whose stock is set to Printy's."""
+        self._ran_at = time.monotonic()
         async with self._lock:
             with SessionLocal() as s:
                 opts = settings_store.get_all(s)

@@ -207,3 +207,21 @@ def test_sync_with_the_site(site):
     before = site.parts[CORAIL]["stock"]
     st = client.post("/api/v1/shop/sync").json()
     assert st["error"] is None and site.parts[CORAIL]["stock"] == before + 1
+
+
+def test_freshen_asks_once_a_minute(monkeypatch):
+    """Opening Printy asks the site again, but not on every page of a busy minute."""
+    from printy import shopsync
+
+    sync = shopsync.ShopSync()
+    assert sync.freshen() is False  # not started: nothing to wake
+    sync._task = object()  # type: ignore[assignment]
+    clock = [1000.0]
+    monkeypatch.setattr(shopsync.time, "monotonic", lambda: clock[0])
+    assert sync.freshen() is True
+    assert sync._wake.is_set()
+    sync._wake.clear()
+    clock[0] += 30
+    assert sync.freshen() is False
+    clock[0] += shopsync.FRESH_S
+    assert sync.freshen() is True

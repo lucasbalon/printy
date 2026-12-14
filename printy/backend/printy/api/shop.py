@@ -68,14 +68,16 @@ def status(s: Session) -> dict:
 
 @router.get("/shop")
 def get_status(s: DB):
-    return status(s)
+    # looked at: fresh news from the site in a moment (the page asks again)
+    refreshing = shop_sync.freshen() if settings_store.get_all(s).get("shop_url") else False
+    return {**status(s), "refreshing": refreshing}
 
 
 @router.post("/shop/sync")
 async def sync_now(s: DB):
     await shop_sync.run()
     s.expire_all()
-    return get_status(s)
+    return {**status(s), "refreshing": False}
 
 
 class AlignIn(BaseModel):

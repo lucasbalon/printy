@@ -8,8 +8,10 @@ import ShopPieceIcon from "./ShopPieceIcon.vue";
 
 const router = useRouter();
 
-onMounted(() => {
-  loadShop().catch(() => undefined);
+// Printy asks the site when a page shows this panel: the answer comes a moment later
+onMounted(async () => {
+  await loadShop().catch(() => undefined);
+  if (state.shop?.refreshing) window.setTimeout(() => loadShop().catch(() => undefined), 4000);
 });
 
 function plan(modelId: number) {

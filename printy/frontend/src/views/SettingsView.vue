@@ -150,7 +150,7 @@ const shopLine = computed(() => {
   if (st.error) return st.error;
   if (!st.last_ok) return "Pas encore synchronisé.";
   const at = new Date(st.last_ok).toLocaleTimeString("fr-BE", { hour: "2-digit", minute: "2-digit" });
-  return `Synchronisé à ${at}, puis chaque minute.`;
+  return `Synchronisé à ${at}, puis toutes les 10 minutes et à chaque changement du stock.`;
 });
 async function saveShop() {
   const patch: Partial<Settings> = { shop_url: shopUrl.value };
