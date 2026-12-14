@@ -154,7 +154,12 @@ async def test_notification(s: DB):
     targets = settings_store.get(s, "notify_targets")
     if not targets:
         raise HTTPException(422, "Choisis d’abord au moins un téléphone.")
-    await ha.notify(targets, "Printy", "Les notifications fonctionnent. Tu recevras ici la photo du plateau.")
+    await ha.notify(
+        targets,
+        "Printy",
+        "Les notifications fonctionnent. Tu recevras ici la photo du plateau. Touche-la : Printy s’ouvre sur ses réglages.",
+        page="reglages",
+    )
     return {"ok": True}
 
 

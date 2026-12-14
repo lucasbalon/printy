@@ -164,13 +164,20 @@ class HomeAssistant:
         actions: list[NotifyAction] | None = None,
         tag: str | None = None,
         urgent: bool = False,
+        page: str | None = None,
     ) -> None:
         """On iPhone the buttons show with a long press (or a swipe then "Show"); a simple
-        tap opens Printy, where the same choices are offered."""
+        tap opens Printy, where the same choices are offered.
+
+        page ("imprimantes", "stock"...): the page a tap opens, after Printy's address in
+        Home Assistant. Recent versions of Home Assistant hand it to Printy (see
+        frontend/src/haRoute.ts); older ones open the planning, as before."""
         data: dict[str, Any] = {}
         if image:
             data["image"] = image
         if panel := await self.panel_path():
+            if page:
+                panel = f"{panel}/{page}"
             data["url"] = panel  # iOS
             data["clickAction"] = panel  # Android
         if urgent:

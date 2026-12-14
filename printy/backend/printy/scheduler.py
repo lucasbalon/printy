@@ -531,6 +531,7 @@ class Scheduler:
             f"{job.sliced_file.model.name} a démarré, mais elle s’arrêtera avant la fin. {short} "
             "Prévois de changer la bobine pendant l’impression.",
             tag=f"printy-filament-{job.id}",
+            page="imprimantes",
         )
 
     def _meter(self, job: Job, opts: dict) -> None:
@@ -625,6 +626,7 @@ class Scheduler:
             "Change la bobine puis reprends l’impression depuis l’écran de l’imprimante.",
             image=image,
             tag=f"printy-paused-{job.id}",
+            page="imprimantes",
             urgent=True,
         )
 
@@ -655,6 +657,7 @@ class Scheduler:
             message,
             image=image,
             tag=f"printy-printer-{job.printer_id}",
+            page="imprimantes",
             actions=actions,
         )
 

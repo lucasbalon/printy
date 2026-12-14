@@ -5,6 +5,7 @@ import "@fontsource/jetbrains-mono/500.css";
 import "./styles/app.css";
 
 import { createApp } from "vue";
+import { followHomeAssistantRoute } from "./haRoute";
 import { applyTheme } from "./theme";
 import { createRouter, createWebHashHistory } from "vue-router";
 import App from "./App.vue";
@@ -38,3 +39,4 @@ router.afterEach((to) => {
 
 applyTheme();
 createApp(App).use(router).mount("#app");
+followHomeAssistantRoute(router);
