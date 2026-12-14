@@ -160,6 +160,7 @@ watch(
     if (v?.material) params.set("material", v.material);
     if (pid) params.set("printer_id", String(pid));
     if (v?.filament_g) params.set("need_g", String(v.filament_g));
+    if (model.value) params.set("model_id", String(model.value.id)); // a piece made in several colours
     const res = await attempt(() => api.get<SpoolList>(`/spools?${params}`));
     ranked.value = res?.spools ?? [];
     if (!spoolTouched.value) spoolId.value = res?.suggested_id ?? null;

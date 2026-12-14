@@ -23,6 +23,16 @@ router = APIRouter(tags=["spools"])
 DB = Annotated[Session, Depends(get_session)]
 
 
+def several_colors(s: Session, model_id: int) -> bool:
+    m = s.get(Model, model_id)
+    if m is None:
+        return False
+    if (m.shop_part or "").startswith("base:"):
+        return True
+    colors = {i.color or i.variant for i in production.stock_of(s, model_id)}
+    return len(colors) >= 2
+
+
 @router.get("/spools")
 async def list_spools(
     s: DB,
@@ -30,8 +40,13 @@ async def list_spools(
     material: str | None = None,
     printer_id: int | None = None,
     need_g: float | None = None,
+    model_id: int | None = None,
 ):
-    """Spools from Spoolman; with a colour, sorted from best to worst match."""
+    """Spools from Spoolman; with a colour, sorted from best to worst match.
+
+    A piece made in several colours (a base sold on the site, or one already stocked
+    in two colours or more) is printed in whatever colour is wanted: the colour of
+    its file means nothing, so the spool on the printer is kept instead."""
     settings_store.get_all(s)  # applies the configured URL
     if not spoolman.enabled:
         return {"enabled": False, "error": None, "spools": [], "suggested_id": None, "url": ""}
@@ -50,7 +65,17 @@ async def list_spools(
 
     loaded = next((p.loaded_spool_id for p in printers if p.id == printer_id), None)
     suggested = None
-    if color or material:
+    any_color = model_id is not None and several_colors(s, model_id)
+    if any_color:
+        color = None
+        on_printer = next((sp for sp in spools if sp.id == loaded), None)
+        if on_printer and (not material or not on_printer.material or on_printer.material.upper() == material.upper()):
+            suggested = on_printer
+        if material:
+            pairs = [(sp, False) for sp, _ in rank_spools(spools, None, material, loaded)]
+        else:
+            pairs = [(sp, False) for sp in sorted(spools, key=lambda x: ((x.material or ""), x.name.lower(), x.id))]
+    elif color or material:
         ranked = rank_spools(spools, color, material, loaded)
         pairs = [(sp, score <= GOOD_MATCH) for sp, score in ranked]
         suggested = suggest(spools, color, material, loaded, need_g)
