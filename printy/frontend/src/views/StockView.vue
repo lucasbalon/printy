@@ -8,7 +8,7 @@ import ShopToMake from "../components/ShopToMake.vue";
 import SpoolPicker from "../components/SpoolPicker.vue";
 import SupplySheet from "../components/SupplySheet.vue";
 import { kwh, when } from "../format";
-import { NOT_ON_SHOP, SHOP_PIECES, guessShopPiece } from "../shop";
+import { NOT_ON_SHOP, guessShopPiece, shopPieces } from "../shop";
 import { attempt, loadSpools, spoolById, state, toast, usePolling } from "../store";
 import type { Forecast, Product, StockMove } from "../types";
 
@@ -113,6 +113,7 @@ function gauge(p: Product) {
 }
 
 // ---- the piece on the shop: the cart's drawing, and the link for the sync ------------
+const sitePieces = computed(() => shopPieces(state.shop?.pieces));
 const onShop = (p: Product) => (p.shop_part && p.shop_part !== NOT_ON_SHOP ? p.shop_part : null);
 // the card's picture: a photo, else the cart's drawing (in its first colour), else the slicer's
 const cardColor = (p: Product) =>
@@ -436,7 +437,7 @@ const reasonLabel = (m: StockMove) => (m.reason === "sale" && m.delta > 0 ? "Ven
                 :value="linkChoice(p)"
                 @change="linking[p.id] = ($event.target as HTMLSelectElement).value"
               >
-                <option v-for="s in SHOP_PIECES" :key="s.key" :value="s.key">{{ s.label }}</option>
+                <option v-for="s in sitePieces" :key="s.key" :value="s.key">{{ s.label }}</option>
                 <option :value="NOT_ON_SHOP">Pas vendu sur le site</option>
               </select>
               <button type="submit" class="btn btn--secondary btn--sm" :disabled="busy">Associer</button>

@@ -5,11 +5,15 @@ import { useRouter } from "vue-router";
 import { api, urls } from "../api";
 import ModelThumb from "../components/ModelThumb.vue";
 import { bytes, duration, grams, kwh, when } from "../format";
-import { NOT_ON_SHOP, SHOP_PIECES } from "../shop";
-import { attempt, libraryVersion, toast, uploadFiles, uploading, uploadProgress } from "../store";
+import { NOT_ON_SHOP, shopPieces } from "../shop";
+import { attempt, libraryVersion, loadShop, state, toast, uploadFiles, uploading, uploadProgress } from "../store";
 import type { ModelFull, Product } from "../types";
 
 const props = defineProps<{ id: string }>();
+
+// pieces of the shop site to link this model to (as the site lists them)
+const pieces = computed(() => shopPieces(state.shop?.pieces));
+loadShop().catch(() => undefined);
 const router = useRouter();
 
 const model = ref<ModelFull | null>(null);
@@ -264,7 +268,7 @@ function schedule(slicedId?: number) {
             <label for="m-shop">Sur le site</label>
             <select id="m-shop" class="input" :value="model.shop_part ?? ''" @change="saveShopPart(($event.target as HTMLSelectElement).value)">
               <option value="" disabled>À choisir</option>
-              <option v-for="s in SHOP_PIECES" :key="s.key" :value="s.key">{{ s.label }}</option>
+              <option v-for="s in pieces" :key="s.key" :value="s.key">{{ s.label }}</option>
               <option :value="NOT_ON_SHOP">Pas vendu sur le site</option>
             </select>
           </div>

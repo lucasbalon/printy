@@ -17,6 +17,13 @@ const SHADES: Record<string, { outline: string; ridges: string[]; width: number 
     ridges: [-24, -18, -12, -6, 0, 6, 12, 18, 24, 30].map((dx) => `M${2 + dx} 43 C${18 + dx} 41 ${22 + dx} 22 ${34 + dx} 4`),
     width: 1.3,
   },
+  // Nova: three stacked rolls (H 21,4 × Ø 19 cm), retired from the shop
+  nova: {
+    outline:
+      "M16.2 10.2 H47.8 A8.75 8.75 0 0 1 47.8 24.7 A8.75 8.75 0 0 1 47.8 39.3 A8.75 8.75 0 0 1 47.8 53.8 H16.2 A8.75 8.75 0 0 1 16.2 39.3 A8.75 8.75 0 0 1 16.2 24.7 A8.75 8.75 0 0 1 16.2 10.2 Z",
+    ridges: ["M10 24.7 Q32 27.6 54 24.7", "M10 39.3 Q32 42.2 54 39.3"],
+    width: 1.3,
+  },
   // Vega: low wide dome, finely fluted from top to bottom (H 14,7 × Ø 23,5 cm)
   vega: {
     outline: "M8 41.5 L8.8 27 Q10 12 32 11.5 Q54 12 55.2 27 L56 41.5 Z",

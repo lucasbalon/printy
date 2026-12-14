@@ -432,4 +432,5 @@ export interface ShopStatus {
   unmatched_colors: string[];
   colors: { code: string; name: string }[];
   colors_chosen: Record<string, string>;
+  pieces: { key: string; label: string; on_sale: boolean }[]; // as the site lists them
 }

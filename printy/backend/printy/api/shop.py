@@ -41,6 +41,13 @@ def status(s: Session) -> dict:
         if sku in stock and part.get("active") and part.get("stock") != stock[sku]
     ]
     colors = {p["color"]: color_name(p) for p in cat.parts.values() if p.get("color")}
+    # Pieces of the site to link a model to: a shade, or a base model (all colours)
+    pieces: dict[str, dict] = {}
+    for sku, p in sorted(cat.parts.items()):
+        key = sku if p.get("kind") == "shade" else sku.rsplit(":", 1)[0]
+        label = str(p.get("label") or key).split("·")[0].strip()
+        piece = pieces.setdefault(key, {"key": key, "label": label, "on_sale": False})
+        piece["on_sale"] = piece["on_sale"] or bool(p.get("active"))
     return {
         "configured": bool(opts.get("shop_url") and opts.get("shop_key")),
         "backorders": bool(opts.get("shop_backorders")),
@@ -55,6 +62,7 @@ def status(s: Session) -> dict:
             ({"code": code, "name": name} for code, name in colors.items()), key=lambda c: c["name"]
         ),
         "colors_chosen": opts.get("shop_colors") or {},
+        "pieces": list(pieces.values()),
     }
 
 

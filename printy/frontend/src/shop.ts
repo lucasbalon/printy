@@ -26,6 +26,13 @@ export const SITE_COLORS: Record<string, string> = {
 
 export const shopLabel = (key: string | null) => SHOP_PIECES.find((p) => p.key === key)?.label ?? null;
 
+/** The site's pieces as Printy last received them (with the retired ones, such as
+ * Nova), or the built-in list before the first sync. */
+export function shopPieces(fromSite: { key: string; label: string; on_sale: boolean }[] | undefined): ShopPiece[] {
+  if (!fromSite?.length) return SHOP_PIECES;
+  return fromSite.map((p) => ({ key: p.key, label: p.on_sale ? p.label : `${p.label} (plus en vente)` }));
+}
+
 /** The shop piece a model name most likely is, to pre-select it (the user confirms). */
 export function guessShopPiece(name: string): string | null {
   const n = name.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -36,5 +43,6 @@ export function guessShopPiece(name: string): string | null {
   }
   if (n.includes("mira")) return "shade:mira";
   if (n.includes("vega")) return "shade:vega";
+  if (n.includes("nova")) return "shade:nova";
   return null;
 }
