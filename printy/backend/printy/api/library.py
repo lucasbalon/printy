@@ -60,6 +60,7 @@ class ModelPatch(BaseModel):
     clear_stock_alert: bool = False
     consume_tag: str | None = Field(None, max_length=80)  # "" stops the consumption
     consume_qty: int | None = Field(None, ge=1, le=100)
+    icon: str | None = Field(None, pattern=r"^[a-z-]{0,30}$")  # a supply's icon, "" to guess it
     # "shade:mira", "base:socle-2", "none" (not on the shop), "" to forget
     shop_part: str | None = Field(None, pattern=r"^((shade|base):[a-z0-9-]{1,30}|none)?$")
 
@@ -83,6 +84,8 @@ def patch_model(model_id: int, body: ModelPatch, s: DB):
         m.consume_qty = body.consume_qty
     if body.shop_part is not None:
         m.shop_part = body.shop_part or None
+    if body.icon is not None:
+        m.icon = body.icon or None
     s.commit()
     return serialize.model(m, full=True)
 

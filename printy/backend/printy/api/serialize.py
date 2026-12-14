@@ -94,6 +94,7 @@ def model(m: Model, *, full: bool = False) -> dict[str, Any]:
         "photo": PurePosixPath(m.photo).stem if m.photo else None,
         "consume_tag": m.consume_tag,
         "consume_qty": m.consume_qty or 1,
+        "icon": m.icon,
         "shop_part": m.shop_part,
         "materials": sorted({f.material for f in active if f.material}),
         # a new file may replace an older version: shown until the user decides

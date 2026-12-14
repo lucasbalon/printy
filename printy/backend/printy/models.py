@@ -27,6 +27,8 @@ class Model(Base):
     photo: Mapped[str | None] = mapped_column(String(500), nullable=True)  # relative to library dir
     consume_tag: Mapped[str | None] = mapped_column(String(80), nullable=True)
     consume_qty: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    # a supply's icon when it has no photo ("plug", "lightbulb"...); null: guessed from its name
+    icon: Mapped[str | None] = mapped_column(String(30), nullable=True)
     # the piece sold on the shop (lamarmotte-web), as its SKU starts: "shade:mira",
     # "base:socle-2"; "none" when it is not sold there. Drives the preview and the sync.
     shop_part: Mapped[str | None] = mapped_column(String(40), nullable=True)

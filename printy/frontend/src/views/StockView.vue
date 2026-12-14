@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Minus, Package, Plus, X } from "lucide-vue-next";
+import { Minus, Plus, X } from "lucide-vue-next";
 import { computed, ref } from "vue";
 import { api } from "../api";
 import ModelThumb from "../components/ModelThumb.vue";
@@ -9,6 +9,7 @@ import SpoolPicker from "../components/SpoolPicker.vue";
 import SupplySheet from "../components/SupplySheet.vue";
 import { kwh, when } from "../format";
 import { NOT_ON_SHOP, guessShopPiece, shopPieces } from "../shop";
+import { supplyIcon } from "../supplyIcons";
 import { attempt, loadSpools, spoolById, state, toast, usePolling } from "../store";
 import type { Forecast, Product, StockMove } from "../types";
 
@@ -573,7 +574,7 @@ const reasonLabel = (m: StockMove) => (m.reason === "sale" && m.delta > 0 ? "Ven
           <li v-for="p in shownSupplies" :key="p.id" class="supply" :class="{ 'is-low': p.stock_low }">
             <button type="button" class="supply__thumb" :aria-label="`Modifier ${p.name}`" @click="openSupply(p)">
               <ModelThumb v-if="p.photo" :sliced-id="null" :model-id="p.id" :photo="p.photo" size="sm" />
-              <Package v-else aria-hidden="true" />
+              <component :is="supplyIcon(p.icon, p.name)" v-else aria-hidden="true" />
             </button>
             <div class="supply__main">
               <button type="button" class="supply__name" @click="openSupply(p)">{{ p.name }}</button>
@@ -718,9 +719,11 @@ button.stat, a.stat { cursor: pointer; }
 .tile:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 .tile.is-picked { border-color: var(--color-ink); box-shadow: inset 0 0 0 1px var(--color-ink); }
 .tile__color { display: block; height: 36px; border-bottom: var(--rule-hair) solid var(--color-rule); }
-.tile.is-empty .tile__color { opacity: 0.45; }
 .tile__drawing { display: block; height: 56px; padding: 4px 0; background: var(--color-paper-2); border-bottom: var(--rule-hair) solid var(--color-rule); }
-.tile.is-empty .tile__drawing { opacity: 0.5; }
+/* sold out: the colour stays true (a faded swatch reads as another colour); the
+   dashed border, grey count and "Épuisé" tell it */
+.tile.is-empty { border-style: dashed; }
+.tile.is-empty:not(.is-picked):not(:hover) { border-color: var(--color-muted); }
 .tile__body { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2xs); padding: var(--space-2xs) var(--space-xs) 0; }
 .tile__name { font-size: var(--text-sm); line-height: 1.25; overflow-wrap: anywhere; }
 .tile__qty { font-family: var(--font-display); font-weight: 700; font-size: var(--text-xl); line-height: 1; font-variant-numeric: tabular-nums; }

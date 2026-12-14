@@ -2,6 +2,7 @@
 import { Camera, Package, Trash2 } from "lucide-vue-next";
 import { computed, onBeforeUnmount, reactive, ref, watch } from "vue";
 import { api, urls } from "../api";
+import { SUPPLY_ICONS, supplyIconKey } from "../supplyIcons";
 import type { Product } from "../types";
 import AppSheet from "./AppSheet.vue";
 
@@ -9,7 +10,8 @@ import AppSheet from "./AppSheet.vue";
 const props = defineProps<{ open: boolean; supply: Product | null; tags: string[] }>();
 const emit = defineEmits<{ close: []; saved: [] }>();
 
-const form = reactive({ name: "", quantity: 0, alert: null as number | null, tag: "", qty: 1 });
+// icon "": guessed from the name until one is picked
+const form = reactive({ name: "", quantity: 0, alert: null as number | null, tag: "", qty: 1, icon: "" });
 const photoFile = ref<File | null>(null);
 const preview = ref<string | null>(null);
 const removePhoto = ref(false);
@@ -34,6 +36,7 @@ watch(
       alert: s ? s.stock_alert : null,
       tag: s?.consume_tag ?? "",
       qty: s?.consume_qty ?? 1,
+      icon: s?.icon ?? "",
     });
     photoFile.value = null;
     clearPreview();
@@ -55,6 +58,7 @@ const tagChoices = computed(() => {
   if (form.tag && !list.includes(form.tag)) list.push(form.tag);
   return list;
 });
+const shownIcon = computed(() => supplyIconKey(form.icon || null, form.name));
 const canSave = computed(() => !saving.value && form.name.trim().length > 0);
 
 function pick(e: Event) {
@@ -86,6 +90,7 @@ async function save() {
         ...(alert == null ? { clear_stock_alert: true } : { stock_alert: alert }),
         consume_tag: form.tag,
         consume_qty: form.qty,
+        icon: form.icon,
       });
     } else {
       const created = await api.post<Product>("/stock/supplies", {
@@ -94,6 +99,7 @@ async function save() {
         stock_alert: alert,
         consume_tag: form.tag || null,
         consume_qty: form.qty,
+        icon: form.icon || null,
       });
       id = created.id;
     }
@@ -149,6 +155,25 @@ async function remove() {
           <p class="small muted">Facultative. Prends-la avec le téléphone ou choisis une image : sans photo, une icône la remplace.</p>
           <button v-if="shownPhoto" type="button" class="btn btn--ghost btn--sm" @click="dropPhoto">Retirer la photo</button>
         </div>
+      </div>
+
+      <div class="field">
+        <span id="sup-icon" class="field__label">Icône</span>
+        <div class="icons" role="group" aria-labelledby="sup-icon">
+          <button
+            v-for="i in SUPPLY_ICONS"
+            :key="i.key"
+            type="button"
+            class="icons__btn"
+            :title="i.label"
+            :aria-label="i.label"
+            :aria-pressed="shownIcon === i.key"
+            @click="form.icon = i.key"
+          >
+            <component :is="i.icon" aria-hidden="true" />
+          </button>
+        </div>
+        <p class="field__help">Montrée dans le stock quand il n'y a pas de photo.</p>
       </div>
 
       <div class="form-row">
@@ -245,6 +270,21 @@ async function remove() {
 .photo__empty svg { width: 24px; height: 24px; }
 .photo__side { display: grid; gap: var(--space-xs); justify-items: start; }
 .photo__side p { margin: 0; }
+.icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: var(--space-2xs); }
+.icons__btn {
+  display: grid;
+  place-items: center;
+  height: 40px;
+  padding: 0;
+  border: var(--rule-hair) solid var(--color-rule);
+  background: var(--color-plate);
+  color: var(--color-ink-2);
+  cursor: pointer;
+}
+.icons__btn svg { width: 20px; height: 20px; stroke-width: 1.5; }
+.icons__btn:hover { background: var(--color-paper-2); }
+.icons__btn[aria-pressed="true"] { background: var(--color-ink); border-color: var(--color-ink); color: var(--color-paper); }
+.icons__btn:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 .chips { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
 .chip {
   min-height: var(--control-h-sm);

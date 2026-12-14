@@ -84,6 +84,7 @@ class SupplyIn(BaseModel):
     tags: list[str] = []
     consume_tag: str | None = Field(None, max_length=80)
     consume_qty: int = Field(1, ge=1, le=100)
+    icon: str | None = Field(None, pattern=r"^[a-z-]{0,30}$")
 
 
 @router.post("/stock/supplies")
@@ -96,6 +97,7 @@ def create_supply(body: SupplyIn, s: DB):
         stock_alert=body.stock_alert,
         consume_tag=serialize.clean_tag(body.consume_tag),
         consume_qty=body.consume_qty,
+        icon=body.icon or None,
     )
     s.add(m)
     s.flush()

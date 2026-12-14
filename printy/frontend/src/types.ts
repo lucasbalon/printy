@@ -59,6 +59,7 @@ export interface ModelSummary {
   kind: "print" | "supply"; // supply: bought (cord, bulb), stock only
   photo: string | null; // version of the article's photo, if any
   consume_tag: string | null; // a supply leaves with each sold piece carrying this tag
+  icon: string | null; // a supply's icon without photo; null: guessed from its name
   consume_qty: number;
   shop_part: string | null; // "shade:mira", "base:socle-2", "none" (not on the shop)
 }
